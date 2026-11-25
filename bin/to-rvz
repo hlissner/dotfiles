@@ -1,0 +1,128 @@
+#!/usr/bin/env zsh
+# Convert GameCube and Wii isos (or a 7z/zip of them) into rvz files.
+#
+# SYNOPSIS:
+#   to-rvz [-f] [-o DIR] FILE...
+#   to-rvz [-f] [-o DIR] --patch FILE [--patch FILE]... TARGET.rvz...
+#
+# DESCRIPTION:
+#   Anything Dolphin reads will do for FILE: iso, gcm, wbfs, ciso, gcz, wia.
+#   Uses the settings Dolphin's own convert dialog defaults to (zstd at 5, in
+#   128K blocks).
+#
+#   A 7z or zip is unpacked first, beside the output, and every iso in it
+#   converted. One iso takes the archive's name; several keep their own. If
+#   there's an rvz in there already, it's extracted as is and nothing else is
+#   touched.
+#
+# OPTIONS:
+#   -f
+#     Overwrite an existing rvz.
+#   -o DIR
+#     Write to DIR instead of beside each FILE.
+#   --patch FILE @files
+#     Patch rvzs with FILE: xdelta, usually, but ips, bps, ups, ppf or anything
+#     else RomM would take will do. Will unpack each rvz to an iso, patch that,
+#     then pack the result into an adjacent "NAME (patched).rvz". Give it more
+#     than once to stack patches; they're applied in the order given.
+#
+# ARGUMENTS:
+#   * FILE @files
+
+setopt err_exit pipe_fail extended_glob
+zparseopts -D -F -- f=force o:=outdir -patch+:=patch || exit 1
+(( $# )) || hey.abort "Usage: to-rvz [-f] [-o DIR] FILE..."
+[[ ! $outdir || -d ${outdir[2]} ]] || hey.abort "Not a directory: ${outdir[2]}"
+hey.requires dolphin-tool 7zz rompatch
+
+local f destdir tmp partial
+# No `local _ p`: zshenv leaks a global $p, and redeclaring one prints it.
+local -a patches
+for _ p in "${patch[@]}"; do
+  [[ -f $p ]] || hey.abort "Not a file: $p"
+  patches+=( "$p" )
+done
+# $partial, because dolphin-tool leaves half an rvz behind when it dies.
+trap 'rm -rf -- $tmp $partial' EXIT
+
+writable() {
+  [[ ! -e $1 || $force ]] && return
+  hey.error "Exists, skipping (use -f): $1"
+  return 1
+}
+
+convert() {  # SRC DEST
+  if [[ $1 -ef $2 ]]; then
+    hey.error "Already an rvz, skipping: $1"
+    return
+  fi
+  writable "$2" || return 0
+  hey.echo "$1 -> $2"
+  [[ ! ${HEYDRYRUN-} ]] || return 0
+  partial=$2
+  dolphin-tool convert -f rvz -b 131072 -c zstd -l 5 -i "$1" -o "$2" || exit
+  partial=
+}
+
+from-archive() {  # ARCHIVE
+  local src=$1 name dest listing
+  local -a names roms
+  listing=$(7zz l -ba -slt -- "$src") || exit
+  names=( ${(f)"$(sed -n 's/^Path = //p' <<< $listing)"} )
+  roms=( ${(M)names:#(#i)*.rvz} )
+  local rvz=$#roms
+  (( rvz )) || roms=( ${(M)names:#(#i)*.iso} )
+  (( $#roms )) || hey.abort "No iso or rvz in $src"
+
+  # Beside the destination rather than in $TMPDIR: a Wii disc is up to 8G and
+  # /tmp is usually a tmpfs.
+  tmp=$(mktemp -d -p "$destdir" .to-rvz.XXXXXX)
+  # One at a time, or an archive of several needs room for all of them.
+  for name in $roms; do
+    dest=$destdir/${name:t:r}.rvz
+    (( rvz || $#roms > 1 )) || dest=$destdir/${src:t:r}.rvz
+    writable "$dest" || continue
+    if [[ ${HEYDRYRUN-} ]]; then
+      hey.echo "$src:$name -> $dest"
+      continue
+    fi
+    7zz e -bso0 -bsp0 -o"$tmp" -- "$src" "$name" || exit
+    if (( rvz )); then
+      mv -f -- "$tmp/${name:t}" "$dest"
+      hey.echo "$src:$name -> $dest"
+    else
+      convert "$tmp/${name:t}" "$dest"
+      rm -f -- "$tmp/${name:t}"
+    fi
+  done
+  rm -rf -- "$tmp"
+}
+
+patched() {  # RVZ
+  local dest="$destdir/${1:t:r} (patched).rvz" iso
+  writable "$dest" || return 0
+  if [[ ${HEYDRYRUN-} ]]; then
+    hey.echo "$1 -> $dest"
+    return
+  fi
+  # Beside the destination, for from-archive's reasons.
+  tmp=$(mktemp -d -p "$destdir" .to-rvz.XXXXXX)
+  iso=$tmp/${1:t:r}.iso
+  dolphin-tool convert -f iso -i "$1" -o "$iso" || exit
+  rompatch "$iso" $patches || exit
+  convert "$iso" "$dest"
+  rm -rf -- "$tmp"
+}
+
+for f in "$@"; do
+  [[ -f $f ]] || hey.abort "Not a file: $f"
+  destdir=${outdir[2]:-${f:h}}
+  if (( $#patches )); then
+    patched "$f"
+    continue
+  fi
+  case $(od -An -tx1 -N4 -- "$f" | tr -d ' \n') in
+    504b0304|377abcaf) from-archive "$f" ;;
+    *)                 convert "$f" "$destdir/${f:t:r}.rvz" ;;
+  esac
+done
