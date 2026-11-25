@@ -1,0 +1,57 @@
+#!/usr/bin/env cached-nix-shell
+#! nix-shell -i zsh -p extract-xiso
+# Convert Xbox isos into trimmed xisos.
+#
+# SYNOPSIS:
+#   to-xiso [-f] [-k] [-o DIR] ISO...
+#
+# DESCRIPTION:
+#   TODO
+#
+# OPTIONS:
+#   -f
+#     Overwrite an existing xiso.
+#   -k
+#     Keep the $SystemUpdate folder (dashboard updates), for an image headed to
+#     a stock console. No emulator wants it, so it's dropped otherwise, at the
+#     cost of unpacking the disc beside the output first. This doesn't, so it's
+#     also the quick way.
+#   -o DIR
+#     Write to DIR instead of beside each ISO.
+#
+# ARGUMENTS:
+#   * ISO @files
+
+setopt err_exit pipe_fail
+zparseopts -D -F -- f=force k=keep o:=outdir || exit 1
+(( $# )) || hey.abort "Usage: to-xiso [-f] [-k] [-o DIR] ISO..."
+[[ ! $outdir || -d ${outdir[2]} ]] || hey.abort "Not a directory: ${outdir[2]}"
+
+local f out tmp
+trap 'rm -rf -- $tmp' EXIT
+for f in "$@"; do
+  [[ -f $f ]] || hey.abort "Not a file: $f"
+  out=${outdir[2]:-${f:h}}/${f:t:r}.xiso
+  [[ ! -e $out || $force ]] || hey.abort "Exists (use -f): $out"
+  hey.echo "$f -> $out"
+  [[ ! ${HEYDRYRUN:-} ]] || continue
+
+  tmp=$(mktemp -d -- "${out:h}/.to-xiso.XXXXXX")
+  if [[ $keep ]]; then
+    # Rewrite mode renames its input to NAME.old before it has so much as
+    # checked that it's an Xbox disc, and leaves it that way when it isn't. So
+    # it gets a symlink to work on instead.
+    mkdir "$tmp/in"
+    ln -s -- "${f:a}" "$tmp/in/x.iso"
+    extract-xiso -q -r -d "$tmp" "$tmp/in/x.iso" || exit
+  else
+    extract-xiso -q -s -x -d "$tmp/x" "$f" || exit
+    extract-xiso -q -c "$tmp/x" "$tmp/x.iso" || exit
+  fi
+  if [[ -f $tmp/x.iso ]]; then
+    mv -f -- "$tmp/x.iso" "$out"
+  else
+    hey.warn "Already an xiso, skipping: $f"
+  fi
+  rm -rf -- "$tmp"
+done
