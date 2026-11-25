@@ -1,0 +1,37 @@
+#!/usr/bin/env zsh
+# Apply one or more patches to a rom, in place.
+#
+# SYNOPSIS:
+#   rompatch FILE [PATCHES...]
+#
+# DESCRIPTION:
+#   Takes ips, bps, ups, ppf, xdelta, or anything else RomM would (aps, rup,
+#   bdf), and applies them to FILE in the order given. Stops at the first that
+#   doesn't take, leaving FILE as the patches before it left it.
+#
+#   FILE has to be the raw image the patch was made against. For one packed
+#   into a chd or rvz, see to-chd and to-rvz's --patch.
+#
+# ARGUMENTS:
+#   * FILE @files
+
+setopt err_exit pipe_fail
+(( $# )) || hey.abort "Usage: rompatch FILE [PATCHES...]"
+local rom=$1 patch
+local -a patcher
+shift
+for patch in $rom "$@"; do
+  [[ -f $patch ]] || hey.abort "Not a file: $patch"
+done
+trap 'rm -f -- $rom.new' EXIT
+
+for patch in "$@"; do
+  # RomPatcher.js reads vcdiff too, but not its checksums, and not a file over
+  # 2G. xdelta3 does both.
+  patcher=( -p "(callPackage <dotfiles/packages/rom-patcher.nix> {})" rom-patcher )
+  [[ $(od -An -tx1 -N3 -- "$patch" | tr -d ' \n') == d6c3c4 ]] &&
+    patcher=( -p xdelta xdelta3 -d -s )
+  hey.echo "Patching ${rom:t} with ${patch:t}"
+  hey.do -! $patcher "$rom" "${patch:a}" "$rom.new" || exit
+  mv -- "$rom.new" "$rom"
+done

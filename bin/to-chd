@@ -1,11 +1,11 @@
 #!/usr/bin/env cached-nix-shell
-#! nix-shell -i zsh -p mame-tools maxcso ecmtools xdelta
+#! nix-shell -i zsh -p mame-tools maxcso ecmtools
 # Convert a cue, bin, img, cdi, gdi, iso, cso or PSone Classic pkg into a chd.
 #
 # SYNOPSIS:
 #   to-chd [--dvd] TARGET
 #   to-chd -d TARGET.chd
-#   to-chd --patch FILE TARGET.chd...
+#   to-chd --patch FILE [--patch FILE]... TARGET.chd...
 #
 # DESCRIPTION:
 #   Packs TARGET (and any adjacent files it needs) into a chd with the same
@@ -19,11 +19,12 @@
 #   -d
 #     Unpack a chd, beside itself. Produces either: a cue and one bin for a CD,
 #     a gdi and its tracks for a GD-ROM, or an iso for a DVD.
-#   --patch FILE
+#   --patch FILE @files
 #     Patch chds with FILE: ips, bps, ups, ppf, xdelta, or anything else RomM
 #     would take (aps, rup, bdf). Will unpack each chd, patch the image, then
 #     pack the result into an adjacent "NAME (patched).chd". Uses RomPatcher.js
-#     for most patch formats and xdelta3 for xdelta patches.
+#     for most patch formats and xdelta3 for xdelta patches. Give it more than
+#     once to stack patches; they're applied in the order given.
 #   --dvd
 #     Use chdman createdvd instead of createcd, for PSP/PS2+ isos. Implied by a
 #     cso/zso.
@@ -32,7 +33,7 @@
 #   * TARGET @files
 
 setopt err_exit pipe_fail
-zparseopts -D -F -- -dvd=dvd d=decompress -patch:=patch || exit 1
+zparseopts -D -F -- -dvd=dvd d=decompress -patch+:=patch || exit 1
 local f=$1
 [[ -f $f ]] || hey.abort "Not a file: $f"
 
@@ -69,12 +70,11 @@ pack() {  # createcd|createdvd: $f -> $out
 
 if [[ $patch ]]; then
   local chd rom mode work=$tmp/work
-  patch=${patch[2]:a}
-  [[ -f $patch ]] || hey.abort "Not a file: $patch"
-  # RomPatcher.js reads vcdiff too, but not its checksums, and not a file over
-  # 2G. xdelta3 does both.
-  local -a patcher=( hey.do -! -p "(callPackage <dotfiles/packages/rom-patcher.nix> {})" rom-patcher )
-  [[ $(hex 3 "$patch") == d6c3c4 ]] && patcher=( xdelta3 -d -s )
+  local -a patches
+  for _ p in "${patch[@]}"; do
+    [[ -f $p ]] || hey.abort "Not a file: $p"
+    patches+=( "$p" )
+  done
   for chd in "$@"; do
     [[ -f $chd ]] || hey.abort "Not a file: $chd"
     out="${chd:r} (patched).chd"
@@ -92,9 +92,7 @@ if [[ $patch ]]; then
         local -a bins=( "$work"/*.bin(N) )
         rom=$bins[1] ;;
     esac
-    hey.echo "Patching ${rom:t}"
-    $patcher "$rom" "$patch" "$rom.new" || exit
-    mv -- "$rom.new" "$rom"
+    rompatch "$rom" $patches || exit
     pack $mode
     rm -rf -- "$work"
   done
