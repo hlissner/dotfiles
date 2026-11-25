@@ -12,8 +12,8 @@
 #   name, beside it. A PSone Classic pkg (the PSP/Vita kind, off PSN) is
 #   unpacked with pkg2zip and its EBOOT.PBP turned back into a bin/cue by
 #   psxtract-2, CD audio tracks included. Those were ATRAC3 on PSN, so they'll
-#   never hash like redump's; the data track does. Doesn't support PS3 pkgs
-#   (with a rap file).
+#   never hash like redump's; the data track does. A PS3 game's pkg (the kind
+#   with a rap) is to-iso's business; nothing PS3 reads a chd.
 #
 # OPTIONS:
 #   -d

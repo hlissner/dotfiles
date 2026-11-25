@@ -1,31 +1,141 @@
 #!/usr/bin/env zsh
-# Pack files and directories into an ISO 9660 image.
+# Pack files and directories (or a PS3 pkg) into an ISO 9660 image.
 #
 # SYNOPSIS:
 #   to-iso [-f] [-V LABEL] ISO PATH...
+#   to-iso [-f] ISO PKG [RAP]
 #
 # DESCRIPTION:
 #   A directory's contents land at the top level of the iso, so several
 #   directories are merged into one tree. To nest one, graft it: `to-iso x.iso
 #   roms/=snes/`.
 #
+#   Recognizes a PSN pkg of a PS3 game becomes a decrypted disc image instead
+#   (which RPCS3 boots without installing), including the rap file. RAP defaults
+#   to the one named for the pkg's content ID, or the only one beside it. Won't
+#   work for all PS3 pkg files so test it before deleting the original!
+#
 # OPTIONS:
 #   -f
 #     Overwrite an existing iso.
 #   -V LABEL
-#     Volume label. Defaults to the iso's basename, sans extension.
+#     Volume label. Defaults to the iso's basename, sans extension. A PS3 image
+#     has no say in its own.
 #
 # ARGUMENTS:
 #   1 ISO @files
 #   * PATH @files
 
 setopt err_exit pipe_fail
+zmodload zsh/system
 zparseopts -D -F -- f=force V:=label || exit 1
 (( $# >= 2 )) || hey.abort "Usage: to-iso [-f] [-V LABEL] ISO PATH..."
 
 local iso=$1; shift
 [[ $iso == *.iso ]] || iso+=.iso
 [[ ! -e $iso || $force ]] || hey.abort "Exists (use -f): $iso"
-hey.do -! xorriso -as mkisofs -quiet -graft-points \
-  -J -R -iso-level 3 -V "${label[2]:-${iso:t:r}}" -o "$iso" "$@"
-hey.echo "$iso <- $*"
+
+magic() { REPLY=; sysread -s 4 REPLY < $1 || : }
+
+[[ -f $1 ]] && magic $1
+if [[ $REPLY != $'\x7fPKG' ]]; then
+  hey.do -! xorriso -as mkisofs -quiet -graft-points \
+    -J -R -iso-level 3 -V "${label[2]:-${iso:t:r}}" -o "$iso" "$@"
+  hey.echo "$iso <- $*"
+  return
+fi
+
+(( $# <= 2 )) || hey.abort "Usage: to-iso [-f] ISO PKG [RAP]"
+local pkg=${1:a} rap=${2-} cid id f out partial tmp
+iso=${iso:a}
+sysread -s 36 cid < <(tail -c +49 -- $pkg) || :
+id=$cid[8,16]
+[[ $id == [A-Z][A-Z][A-Z][A-Z][0-9][0-9][0-9][0-9][0-9] ]] || hey.abort "Not a PSN pkg: $pkg"
+if [[ ! $rap ]]; then
+  local -a raps=( ${pkg:h}/$cid.rap(N) )
+  (( $#raps )) || raps=( ${pkg:h}/*.rap(N) )
+  (( $#raps < 2 )) || hey.abort "Which rap? $raps"
+  rap=${raps[1]-}
+fi
+[[ ! $rap || -f $rap ]] || hey.abort "Not a file: $rap"
+
+# The pkg unpacks into $TMPDIR, which is RAM more often than not.
+[[ -d ${TMPDIR:-/tmp} ]] || unset TMPDIR
+tmp=$(mktemp -d)
+trap 'rm -rf -- $tmp $partial' EXIT
+(( $(df --output=avail -B1 $tmp | tail -n1) > $(stat -Lc %s $pkg) )) \
+  || hey.abort "Not enough room in $tmp for $pkg"
+
+# Everything below is chatty and prompts when it shouldn't. RPCS3 also fails an
+# assertion on its way out of a job well done, so I judge it by what it left
+# behind instead.
+quiet() { "$@" &> $tmp/log < /dev/null }
+fail() { tail -n20 $tmp/log >&2; hey.abort "$@" }
+
+# RPCS3 is the only thing that both unpacks PS3 pkgs and decrypts what's in
+# them, but only into its own dev_hdd0, so give it an isolated home.
+hey.requires rpcs3
+local -a rpcs3=( env HOME=$tmp XDG_CONFIG_HOME=$tmp/.config XDG_CACHE_HOME=$tmp/.cache
+                 rpcs3 --allow-any-location )
+local hdd=$tmp/.config/rpcs3/dev_hdd0 disc=$tmp/disc
+local game=$disc/PS3_GAME
+
+hey.echo "Unpacking $id"
+quiet $rpcs3 --headless --installpkg $pkg || :
+[[ -f $hdd/game/$id/PARAM.SFO ]] || fail "Not a PS3 pkg: $pkg"
+mkdir $disc
+mv $hdd/game/$id $game
+if [[ $rap ]]; then
+  cp -- $rap $hdd/home/00000001/exdata/$cid.rap
+else
+  hey.warn "No rap; hoping it's a free one"
+fi
+
+# A disc game isn't allowed to be anything but.
+perl -e '
+  open my $f, "+<:raw", shift or die "$!\n"; local $/; my $sfo = <$f>;
+  my ($keys, $data, $n) = unpack "x8 V3", $sfo;
+  for (map { [unpack "v x10 V", substr $sfo, 20 + 16 * $_, 16] } 0 .. $n - 1) {
+    next unless "CATEGORY" eq unpack "Z*", substr $sfo, $keys + $_->[0];
+    my $cat = unpack "Z*", substr $sfo, $data + $_->[1];
+    $cat eq "HG" or die "Not a hard drive game (CATEGORY=$cat)\n";
+    seek $f, $data + $_->[1], 0; print $f "DG"; exit;
+  }
+  die "No CATEGORY in PARAM.SFO\n"' $game/PARAM.SFO
+perl -e 'print pack "a4 N x24 a16 N N x8 a16 N N x424 a32 a16 x976", ".SFB", 0x10000,
+  "HYBRID_FLAG", 0x200, 0x20, "TITLE_ID", 0x220, 0x10, "g", shift' \
+  $id[1,4]-$id[5,-1] > $disc/PS3_DISC.SFB
+
+local -a enc
+for f in $game/**/*(.); do
+  magic $f
+  [[ $REPLY == (SCE|NPD)$'\0' ]] && enc+=( $f )
+done
+hey.echo "Decrypting $#enc file(s)"
+local -i i
+for (( i = 1; i <= $#enc; i += 500 )); do
+  quiet $rpcs3 --decrypt=${^enc[i,i+499]} || :
+done
+# It writes each one beside the original, under a name of its choosing.
+for f in $enc; do
+  magic $f
+  case $REPLY:$f:l in
+    NPD*)        out=$f.unedat ;;
+    SCE*:*.sprx) out=${f%.*}.prx ;;
+    SCE*)        out=${f%.*}.elf ;;
+  esac
+  [[ -f $out ]] || fail "Couldn't decrypt ${f#$game/}; wrong rap?"
+  mv -- $out $f
+done
+
+# RPCS3 tells a decrypted iso from an encrypted one by whether EBOOT.BIN is a
+# SELF, so a bare ELF there reads as "encrypted, and you don't have the key".
+# Back into a SELF it goes, albeit a fake one: all header, no crypto.
+f=$game/USRDIR/EBOOT.BIN
+quiet hey.do -! -p "(callPackage <dotfiles/packages/fself.nix> {})" fself $f $f.self || fail "fself failed"
+mv -- $f.self $f
+
+partial=$iso
+quiet hey.do -! -p ps3iso-utils makeps3iso $disc $iso || fail "makeps3iso failed"
+partial=
+hey.echo "$iso <- $pkg"
