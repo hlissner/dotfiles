@@ -51,6 +51,20 @@ in {
     expected = { installed = true; runsFromBios = true; launched = true; };
   };
 
+  # ES-DE will list an nsz for any Eden, but only the nightly can open one.
+  testSwitchRunsCompressedDumps = {
+    expr =
+      let c = evalConfig [{ modules.games.emulators = {
+            enable = true; romsDir = "/nas/roms"; systems.switch = {};
+          }; }];
+          esde = c.modules.games.emulators;
+      in {
+        listed = hasInfix " .nsz " c.home.file."${esde.dataDir}/custom_systems/es_systems.xml".text;
+        nightly = any (p: (p.pname or "") == "eden-nightly") c.user.packages;
+      };
+    expected = { listed = true; nightly = true; };
+  };
+
   # A typo in a command's %EMULATOR_X% is otherwise a launch-time error.
   # Asserted by count against the good case, never by message.
   testUnknownEmulatorFailsAnAssertion = {

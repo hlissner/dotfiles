@@ -115,7 +115,8 @@ let cfg = config.modules.games.emulators;
       };
       switch = {
         fullname = "Nintendo Switch";
-        extensions = ".nca .NCA .nro .NRO .nso .NSO .nsp .NSP .xci .XCI";
+        # ES-DE's list, plus the compressed pair. See packages/eden-nightly.nix.
+        extensions = ".nca .NCA .nro .NRO .nso .NSO .nsp .NSP .nsz .NSZ .xci .XCI .xcz .XCZ";
         command = "%EMULATOR_EDEN% -f -g %ROM%";
       };
       pico8 = {
@@ -210,7 +211,7 @@ let cfg = config.modules.games.emulators;
       PCSX2 = pkgs.pcsx2;
       RPCS3 = pkgs.rpcs3;
       DOLPHIN = pkgs.dolphin-emu;
-      EDEN = pkgs.eden;
+      EDEN = self.packages.eden-nightly;
       AZAHAR = pkgs.azahar;
     } // optionalAttrs (cfg.systems ? pico8) { "PICO-8" = pico8; }
       // optionalAttrs (cfg.systems ? xbox) { XEMU = xemu; }
