@@ -10,10 +10,9 @@
 #   Uses the settings Dolphin's own convert dialog defaults to (zstd at 5, in
 #   128K blocks).
 #
-#   A 7z or zip is unpacked first, beside the output, and every iso in it
-#   converted. One iso takes the archive's name; several keep their own. If
-#   there's an rvz in there already, it's extracted as is and nothing else is
-#   touched.
+#   A 7z or zip is unpacked first (to $TMPDIR) and every iso in it converted.
+#   One iso takes the archive's name; several keep their own. If there's an rvz
+#   in there already, it's extracted as is and nothing else is touched.
 #
 # OPTIONS:
 #   -f
@@ -74,9 +73,9 @@ from-archive() {  # ARCHIVE
   (( rvz )) || roms=( ${(M)names:#(#i)*.iso} )
   (( $#roms )) || hey.abort "No iso or rvz in $src"
 
-  # Beside the destination rather than in $TMPDIR: a Wii disc is up to 8G and
-  # /tmp is usually a tmpfs.
-  tmp=$(mktemp -d -p "$destdir" .to-rvz.XXXXXX)
+  # $TMPDIR rather than beside the destination, which is usually an NFS share
+  # to a ZFS filesystem: incredibly slow, and memory-stressful for ZFS.
+  tmp=$(mktemp -d)
   # One at a time, or an archive of several needs room for all of them.
   for name in $roms; do
     dest=$destdir/${name:t:r}.rvz
@@ -86,7 +85,7 @@ from-archive() {  # ARCHIVE
       hey.echo "$src:$name -> $dest"
       continue
     fi
-    7zz e -bso0 -bsp0 -o"$tmp" -- "$src" "$name" || exit
+    7zz e -bso0 -bsp2 -o"$tmp" -- "$src" "$name" || exit
     if (( rvz )); then
       mv -f -- "$tmp/${name:t}" "$dest"
       hey.echo "$src:$name -> $dest"
@@ -105,8 +104,8 @@ patched() {  # RVZ
     hey.echo "$1 -> $dest"
     return
   fi
-  # Beside the destination, for from-archive's reasons.
-  tmp=$(mktemp -d -p "$destdir" .to-rvz.XXXXXX)
+  # $TMPDIR, for from-archive's reasons.
+  tmp=$(mktemp -d)
   iso=$tmp/${1:t:r}.iso
   dolphin-tool convert -f iso -i "$1" -o "$iso" || exit
   rompatch "$iso" $patches || exit
