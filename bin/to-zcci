@@ -235,9 +235,15 @@ def roms(src, outdir):
 
         def fetch(name):
             rom = Path(tmp) / Path(name).name
+            size, tty = z.getinfo(name).file_size or 1, sys.stderr.isatty()
             print(f'  unzipping {name}')
             with z.open(name) as i, open(rom, 'wb') as o:
-                shutil.copyfileobj(i, o, 1 << 24)
+                while buf := i.read(1 << 24):
+                    o.write(buf)
+                    if tty:
+                        print(f'\r  {o.tell() * 100 // size:3}%', end='', file=sys.stderr, flush=True)
+            if tty:
+                print('\r\033[K', end='', file=sys.stderr, flush=True)
             return rom
         yield [(src.stem if len(names) == 1 else Path(n).stem, lambda n=n: fetch(n)) for n in names]
 
