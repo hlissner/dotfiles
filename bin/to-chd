@@ -1,6 +1,7 @@
 #!/usr/bin/env cached-nix-shell
-#! nix-shell -i zsh -p mame-tools maxcso ecmtools
-# Convert a cue, bin, img, cdi, gdi, iso, cso or PSone Classic pkg into a chd.
+#! nix-shell -i zsh -p mame-tools maxcso ecmtools _7zz
+# Convert a cue, bin, img, cdi, gdi, iso, cso or PSP/PSone Classic pkg (or a
+# 7z/zip of them) into a chd.
 #
 # SYNOPSIS:
 #   to-chd [--dvd] TARGET
@@ -12,8 +13,14 @@
 #   name, beside it. A PSone Classic pkg (the PSP/Vita kind, off PSN) is
 #   unpacked with pkg2zip and its EBOOT.PBP turned back into a bin/cue by
 #   psxtract-2, CD audio tracks included. Those were ATRAC3 on PSN, so they'll
-#   never hash like redump's; the data track does. A PS3 game's pkg (the kind
-#   with a rap) is to-iso's business; nothing PS3 reads a chd.
+#   never hash like redump's; the data track does. A PSP game's pkg is unpacked
+#   the same way, into the UMD image inside, and packed as a DVD. A PS3 game's
+#   pkg (the kind with a rap) is to-iso's business; nothing PS3 reads a chd.
+#
+#   A 7z or zip is unpacked first (to $TMPDIR) and every cue or gdi in it
+#   converted; failing those, every loose image. One takes the archive's name;
+#   several keep their own. If there's a chd in there already, it's extracted
+#   as is and nothing else is touched.
 #
 # OPTIONS:
 #   -d
@@ -32,7 +39,7 @@
 # ARGUMENTS:
 #   * TARGET @files
 
-setopt err_exit pipe_fail
+setopt err_exit pipe_fail extended_glob
 zparseopts -D -F -- -dvd=dvd d=decompress -patch+:=patch || exit 1
 local f=$1
 [[ -f $f ]] || hey.abort "Not a file: $f"
@@ -51,7 +58,7 @@ fi
 # to a ZFS filesystem, which is incredibly slow (and memory-stressful for ZFS).
 # nix-shell's own TMPDIR may be long gone, though.
 [[ -d ${TMPDIR:-/tmp} ]] || unset TMPDIR
-local out=${f:r}.chd partial tmp
+local out= partial tmp
 tmp=$(mktemp -d)
 # $partial, because chdman doesn't pick up after itself if it dies midway. And
 # err_exit firing inside a function walks straight past this, hence every
@@ -99,83 +106,122 @@ if [[ $patch ]]; then
   return
 fi
 
-local magic; magic=$(hex 4 "$f")
+convert() {  # SRC DEST
+  local f=$1 out=$2 dvd=$dvd magic
+  magic=$(hex 4 "$f") || exit
 
-# PSone Classic: one bin/cue per disc comes out the other end. A single disc
-# keeps the pkg's name; a set can't, so those take redump's, off the cue sheets
-# psxtract-2 ships with.
-if [[ $magic == 7f504b47 ]]; then
-  local pkg=${f:a}
-  hey.echo "PSN pkg; unpacking"
-  (cd "$tmp" && hey.do -! -p "(callPackage <dotfiles/packages/pkg2zip.nix> {})" pkg2zip -x "$pkg")
-  local -a eboot=( "$tmp"/pspemu/PSP/GAME/*/EBOOT.PBP(N) )
-  (( $#eboot == 1 )) || hey.abort "Not a PSone Classic: $f"
-  hey.echo "Decrypting the EBOOT"
-  (cd "${eboot[1]:h}" && hey.do -! -p "(callPackage <dotfiles/packages/psxtract.nix> {})" psxtract -c EBOOT.PBP)
-  local -a cues=( "${eboot[1]:h}"/*.cue(N) )
-  (( $#cues )) || hey.abort "psxtract didn't produce a cue"
-  for f in $cues; do
-    (( $#cues > 1 )) && out=${pkg:h}/${f:t:r}.chd
-    pack createcd
+  # PSN pkg, of a PSP game or a PSone Classic. Of the latter, one bin/cue per
+  # disc comes out the other end. A single disc keeps the pkg's name; a set
+  # can't, so those take redump's, off the cue sheets psxtract-2 ships with.
+  if [[ $magic == 7f504b47 ]]; then
+    local pkg=${f:a}
+    hey.echo "PSN pkg; unpacking"
+    (cd "$tmp" && hey.do -! -p "(callPackage <dotfiles/packages/pkg2zip.nix> {})" pkg2zip -x "$pkg") || exit
+    # A PSP game comes out of pkg2zip as a decrypted UMD image already.
+    local -a isos=( "$tmp"/pspemu/ISO/*.iso(N) )
+    if (( $#isos == 1 )); then
+      f=$isos[1]
+      pack createdvd
+      return
+    fi
+    local -a eboot=( "$tmp"/pspemu/PSP/GAME/*/EBOOT.PBP(N) )
+    (( $#eboot == 1 )) || hey.abort "Not a PSP game or PSone Classic: $f"
+    hey.echo "Decrypting the EBOOT"
+    (cd "${eboot[1]:h}" && hey.do -! -p "(callPackage <dotfiles/packages/psxtract.nix> {})" psxtract -c EBOOT.PBP) || exit
+    local -a cues=( "${eboot[1]:h}"/*.cue(N) )
+    (( $#cues )) || hey.abort "psxtract didn't produce a cue"
+    for f in $cues; do
+      (( $#cues > 1 )) && out=${out:h}/${f:t:r}.chd
+      pack createcd
+    done
+    return
+  fi
+
+  # CSO/ZSO: chdman can't read these, and only PSP ever used them.
+  if [[ $magic == (4349534f|5a49534f) ]]; then
+    local iso=$tmp/${f:t:r}.iso
+    hey.echo "CSO-compressed; decoding"
+    maxcso --quiet --decompress "$f" -o "$iso" || exit
+    f=$iso dvd=1
+  fi
+
+  if [[ $dvd ]]; then
+    pack createdvd
+    return
+  fi
+
+  # ECM, by magic: people leave these named .img and .bin.
+  if [[ $magic == 45434d00 ]]; then
+    local bin=$tmp/${f:t:r}.bin
+    hey.echo "ECM-compressed; decoding"
+    ecm2bin "$f" "$bin" || exit
+    f=$bin
+  fi
+
+  # chdman doesn't read .cdi
+  if [[ $f == *.cdi ]]; then
+    nix shell nixpkgs#cdirip -c cdirip "$f" "$tmp" -cue || exit
+    f=$tmp/${f:t:r}.cue
+  fi
+
+  # Bare raw image. chdman dispatches on extension and parses anything it doesn't
+  # know as a cdrdao .toc, so a cue-less bin/img "fails" into a 124-byte stub chd.
+  # Renaming it .iso doesn't work, so guess from the sector size and write the cue
+  # myself.
+  if [[ $f == *.(bin|img) ]]; then
+    local cue=${f:r}.cue
+    if [[ ! -e $cue ]]; then
+      local type hdr size
+      hdr=$(hex 16 "$f") || exit
+      size=$(stat -Lc %s "$f") || exit
+      # A sync pattern means whole 2352-byte sectors; the mode is the byte after
+      # the address.
+      if [[ $hdr == 00ffffffffffffffffffff00* ]]; then
+        type=MODE$hdr[-1]/2352
+      elif (( size % 2048 == 0 )); then
+        type=MODE1/2048
+      elif (( size % 2336 == 0 )); then
+        type=MODE2/2336
+      else
+        hey.abort "Not a raw CD image: $f"
+      fi
+      hey.echo "No cue; treating as a single $type track"
+      # The cue must sit beside the image
+      cue=$tmp/${f:t:r}.cue
+      [[ ${f:h} == $tmp ]] || ln -s "${f:a}" "$tmp/${f:t}" || exit
+      printf 'FILE "%s" BINARY\n  TRACK 01 %s\n    INDEX 01 00:00:00\n' "${f:t}" "$type" > "$cue"
+    fi
+    f=$cue
+  fi
+
+  pack createcd
+}
+
+# An archive is unpacked whole, a cue being nothing without its bins.
+if [[ $(hex 4 "$f") == (504b0304|377abcaf) ]]; then
+  local name= rom
+  local -a names roms
+  names=( ${(f)"$(7zz l -ba -slt -- "$f" | sed -n 's/^Path = //p')"} )
+  roms=( ${(M)names:#(#i)*.chd} )
+  if (( $#roms )); then
+    for name in $roms; do
+      [[ ! -e ${f:h}/${name:t} ]] || hey.abort "Exists: ${f:h}/${name:t}"
+    done
+    hey.echo "Already chds in there; extracting as is"
+    7zz e -bso0 -bsp2 -o"${f:h}" -- "$f" $roms
+    return
+  fi
+  7zz x -bso0 -bsp2 -o"$tmp/unpacked" -- "$f"
+  # The sheets if there are any, since they claim everything else in there.
+  roms=( "$tmp"/unpacked/**/(#i)*.(cue|gdi)(N.) )
+  (( $#roms )) || roms=( "$tmp"/unpacked/**/(#i)*.(iso|cso|zso|cdi|bin|img|pkg)(N.) )
+  (( $#roms )) || hey.abort "Nothing to convert in $f"
+  for rom in $roms; do
+    out=${f:h}/${rom:t:r}.chd
+    (( $#roms > 1 )) || out=${f:r}.chd
+    convert "$rom" "$out"
   done
   return
 fi
 
-# CSO/ZSO: chdman can't read these, and only PSP ever used them.
-if [[ $magic == (4349534f|5a49534f) ]]; then
-  local iso=$tmp/${f:t:r}.iso
-  hey.echo "CSO-compressed; decoding"
-  maxcso --quiet --decompress "$f" -o "$iso"
-  f=$iso dvd=1
-fi
-
-if [[ $dvd ]]; then
-  pack createdvd
-  return
-fi
-
-# ECM, by magic: people leave these named .img and .bin.
-if [[ $magic == 45434d00 ]]; then
-  local bin=$tmp/${f:t:r}.bin
-  hey.echo "ECM-compressed; decoding"
-  ecm2bin "$f" "$bin"
-  f=$bin
-fi
-
-# chdman doesn't read .cdi
-if [[ $f == *.cdi ]]; then
-  nix shell nixpkgs#cdirip -c cdirip "$f" "$tmp" -cue
-  f=$tmp/${f:t:r}.cue
-fi
-
-# Bare raw image. chdman dispatches on extension and parses anything it doesn't
-# know as a cdrdao .toc, so a cue-less bin/img "fails" into a 124-byte stub chd.
-# Renaming it .iso doesn't work, so guess from the sector size and write the cue
-# myself.
-if [[ $f == *.(bin|img) ]]; then
-  local cue=${f:r}.cue
-  if [[ ! -e $cue ]]; then
-    local type hdr size
-    hdr=$(hex 16 "$f")
-    size=$(stat -Lc %s "$f")
-    # A sync pattern means whole 2352-byte sectors; the mode is the byte after
-    # the address.
-    if [[ $hdr == 00ffffffffffffffffffff00* ]]; then
-      type=MODE$hdr[-1]/2352
-    elif (( size % 2048 == 0 )); then
-      type=MODE1/2048
-    elif (( size % 2336 == 0 )); then
-      type=MODE2/2336
-    else
-      hey.abort "Not a raw CD image: $f"
-    fi
-    hey.echo "No cue; treating as a single $type track"
-    # The cue must sit beside the image
-    cue=$tmp/${f:t:r}.cue
-    [[ $f == $tmp/* ]] || ln -s "${f:a}" "$tmp/${f:t}"
-    printf 'FILE "%s" BINARY\n  TRACK 01 %s\n    INDEX 01 00:00:00\n' "${f:t}" "$type" > "$cue"
-  fi
-  f=$cue
-fi
-
-pack createcd
+convert "$f" "${f:r}.chd"
