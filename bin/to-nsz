@@ -1,0 +1,102 @@
+#!/usr/bin/env cached-nix-shell
+#! nix-shell -i zsh -p nsz
+# Compress Switch nsp and xci dumps into block-compressed nsz files.
+#
+# SYNOPSIS:
+#   to-nsz [-f] [-k DIR] FILE...
+#   to-nsz -d [-f] [-k DIR] FILE...
+#
+# DESCRIPTION:
+#   Block-compressed, because that's the only kind an emulator can run without
+#   unpacking it first (Eden, since late 2026). It costs a few percent over
+#   solid. The result lands beside FILE and the original is left alone.
+#
+#   An xci is turned into an nsp first, which is nothing more than its secure
+#   partition repacked; the update, normal and logo partitions are dropped.
+#   The NCAs still say "gamecard" in their headers, which no emulator minds,
+#   but I wouldn't count on a real Switch installing one.
+#
+#   Only prod.keys is needed. A title key travels in the nsp's own ticket, so
+#   title.keys never comes into it.
+#
+#   Everything is staged in a temp directory beside FILE, so an xci needs room
+#   for itself twice over.
+#
+# OPTIONS:
+#   -d
+#     Decompress instead: an nsz back to an nsp, an xcz back to an xci.
+#   -f
+#     Overwrite an existing output.
+#   -k DIR
+#     Where prod.keys lives. Default: ~/.switch, then Eden's keys directory.
+#
+# ARGUMENTS:
+#   * FILE @files
+
+setopt err_exit pipe_fail extended_glob
+zparseopts -D -F -- d=decompress f=force k:=keydir || exit 1
+(( $# )) || hey.abort "Usage: to-nsz [-d] [-f] [-k DIR] FILE..."
+
+local -a keys=( ${keydir[2]:-~/.switch}/prod.keys(N) )
+[[ $keydir ]] || keys+=( ${XDG_DATA_HOME:-~/.local/share}/eden/keys/prod.keys(N) )
+(( $#keys )) || hey.abort "No prod.keys in ${keydir[2]:-~/.switch or Eden's keys directory} (see -k)"
+
+# nix-shell's own TMPDIR may be long gone.
+[[ -d ${TMPDIR:-/tmp} ]] || unset TMPDIR
+# Not `out` or `name`: nix-shell exports both, and redeclaring one prints it.
+local f ext to stem nsp tmp home
+home=$(mktemp -d)
+trap 'rm -rf -- $home $tmp' EXIT
+
+# nsz reads its keys from ~/.switch/prod.keys and nowhere else, and won't even
+# print --help without them. So it gets a home of its own.
+ln -s "${keys[1]:a:h}" "$home/.switch"
+local -a pad nsz=( env HOME=$home PYTHONWARNINGS=ignore nsz )
+
+for f in "$@"; do
+  [[ -f $f ]] || hey.abort "Not a file: $f"
+  # nsz goes by extension too, and only in lowercase.
+  ext=${f:e} stem=${f:t:r}
+  case ${decompress:+d}$ext in
+    nsp|xci) to=nsz ;;
+    dnsz)    to=nsp ;;
+    dxcz)    to=xci ;;
+    *)
+      hey.error "Not an ${${decompress:+nsz or xcz}:-nsp or xci}, skipping: $f"
+      continue ;;
+  esac
+  if [[ -e ${f:r}.$to && ! $force ]]; then
+    hey.error "Exists, skipping (use -f): ${f:r}.$to"
+    continue
+  fi
+  hey.echo "$f -> ${f:r}.$to"
+  [[ ! ${HEYDRYRUN-} ]] || continue
+
+  # nsz treats its output directory as a library: -w there deletes anything
+  # with the same title id, and without it a namesake gets the job skipped. An
+  # empty directory of its own spares me both, and any half-written leftovers.
+  tmp=$(mktemp -d -p "${f:h}" .to-nsz.XXXXXX)
+  if [[ $decompress ]]; then
+    $nsz -D -o "$tmp" "$f"
+  else
+    nsp=$f pad=()
+    if [[ $ext == xci ]]; then
+      $nsz -x --extractregex '.*/secure/[^/]*$' -o "$tmp" "$f"
+      local -a ncas=( "$tmp/$stem"/secure/*(.N) )
+      (( $#ncas )) || hey.abort "Nothing in the secure partition of $f"
+      nsp=$tmp/$stem.nsp
+      $nsz -c "$nsp" $ncas
+      rm -rf -- "$tmp/$stem"
+      # nsz -c writes a header one byte too short for nsz -C to fit its own
+      # into. Only here, though: -F on a real nsp costs it a bit-identical
+      # trip back.
+      pad=( -F )
+    fi
+    # -p, or it complains about every file without a title id in its name.
+    $nsz -C -B -Q -p $pad -o "$tmp" "$nsp"
+  fi
+  # It exits 0 after skipping a file it didn't like the look of.
+  [[ -f $tmp/$stem.$to ]] || hey.abort "nsz produced nothing for $f"
+  mv -f -- "$tmp/$stem.$to" "${f:r}.$to"
+  rm -rf -- "$tmp"
+done
