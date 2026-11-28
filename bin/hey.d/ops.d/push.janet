@@ -9,10 +9,10 @@
 #   nixos-rebuild: --target-host activates over ssh, --build-host decides who
 #   builds it. The default is to build here and push the results to SYSTEM.
 #
-#   SYSTEM is the SSH address; HOST is the name of the hosts/HOST config to use
-#   (in case SYSTEM doesn't match HOST). ARGS are forwarded to nixos-rebuild,
-#   e.g. `hey ops push soba boot`, `hey ops push soba dry-activate`. Defaults to
-#   `switch`.
+#   SYSTEM is the SSH address, defaulting to root@SYSTEM unless a user is
+#   specifies. HOST is the name of the hosts/HOST config to use (in case SYSTEM
+#   doesn't match HOST). ARGS are forwarded to nixos-rebuild, e.g. `hey ops push
+#   soba boot`, `hey ops push soba dry-activate`. Defaults to `switch`.
 #
 # OPTIONS:
 #   -b, --builder HOST @hosts
@@ -20,7 +20,7 @@
 #   -l, --local
 #     Compile on SYSTEM itself. Same as -b SYSTEM, and worth it when the link
 #     between us is slower than its CPU is bad.
-#   --dotfiles
+#   -d, --dotfiles
 #     Only rsync the dotfiles; don't rebuild.
 #
 # ARGUMENTS:
@@ -45,10 +45,14 @@
   (when (and dotfiles? (or builder local? (not (empty? args))))
     (abort "--dotfiles never builds, so -b, -l and ARGS have nothing to do"))
   (def named? (host? (first args)))
-  (def host (if named? (first args) system))
+  (def [user addr] (if-let [i (string/find "@" system)]
+                     [(slice system 0 i) (slice system (inc i))]
+                     ["root" system]))
+  (def system (string user "@" addr))
+  (def host (if named? (first args) addr))
   (def args (if named? (drop 1 args) args))
   (unless (or dotfiles? (host? host))
-    (abort "No hosts/%s to build; name one: hey ops push %s HOST" host system))
+    (abort "No hosts/%s to build; name one: hey ops push %s HOST" host addr))
 
   (def dest (get (ops/check system) :path ""))
   (when (empty? dest)

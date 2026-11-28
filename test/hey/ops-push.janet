@@ -35,18 +35,25 @@
 
 
 (deftest push/system-is-the-host
-  (test (push "ramen") [0 "ramen" "ramen" "switch" "ramen:/etc/dotfiles/"]))
+  (test (push "ramen") [0 "ramen" "root@ramen" "switch" "root@ramen:/etc/dotfiles/"]))
 
 (deftest push/system-is-not-the-host
   # The reason HOST exists: ssh goes to ramen.lan, but it's ramen that gets built.
   (test (push "ramen.lan" "ramen")
-        [0 "ramen" "ramen.lan" "switch" "ramen.lan:/etc/dotfiles/"])
+        [0 "ramen" "root@ramen.lan" "switch" "root@ramen.lan:/etc/dotfiles/"])
   (test (push "10.0.0.2" "ramen" "boot")
-        [0 "ramen" "10.0.0.2" "boot" "10.0.0.2:/etc/dotfiles/"]))
+        [0 "ramen" "root@10.0.0.2" "boot" "root@10.0.0.2:/etc/dotfiles/"]))
+
+(deftest push/root-unless-told-otherwise
+  # A user in SYSTEM is respected, and isn't mistaken for part of the host name.
+  (test (push "hlissner@ramen")
+        [0 "ramen" "hlissner@ramen" "switch" "hlissner@ramen:/etc/dotfiles/"])
+  (test (push "hlissner@ramen.lan" "ramen" "boot")
+        [0 "ramen" "hlissner@ramen.lan" "boot" "hlissner@ramen.lan:/etc/dotfiles/"]))
 
 (deftest push/action-is-not-a-host
   # No hosts/boot, so boot is nixos-rebuild's, not a HOST.
-  (test (push "soba" "boot") [0 "soba" "soba" "boot" "soba:/etc/dotfiles/"]))
+  (test (push "soba" "boot") [0 "soba" "root@soba" "boot" "root@soba:/etc/dotfiles/"]))
 
 (deftest push/no-such-host
   # Rather than build a config that doesn't exist, or worse, one that does and
@@ -57,8 +64,8 @@
 (deftest push/dotfiles-only
   # rsync and stop: no nixos-rebuild, so the first line is all there is. HOST
   # doesn't have to exist either, since nothing gets built.
-  (test (push "ramen" "--dotfiles") [0 nil nil "" "ramen:/etc/dotfiles/"])
-  (test (push "ramen.lan" "--dotfiles") [0 nil nil "" "ramen.lan:/etc/dotfiles/"])
+  (test (push "ramen" "--dotfiles") [0 nil nil "" "root@ramen:/etc/dotfiles/"])
+  (test (push "ramen.lan" "--dotfiles") [0 nil nil "" "root@ramen.lan:/etc/dotfiles/"])
   # ARGS would go to a nixos-rebuild that never runs.
   (test (first (push "ramen" "--dotfiles" "boot")) 127)
   (test (first (push "ramen" "--dotfiles" "-l")) 127))
