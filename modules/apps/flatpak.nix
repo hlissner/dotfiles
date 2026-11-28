@@ -32,6 +32,12 @@ in {
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
       path = [ config.services.flatpak.package ];
+      serviceConfig = {
+        Restart = "on-failure";
+        RestartSec = 15;
+      };
+      startLimitBurst = 5;
+      startLimitIntervalSec = 300;
       script = ''
         system="$(readlink /run/current-system)"
         [ "$(cat ${state}/system 2>/dev/null)" = "$system" ] && exit 0

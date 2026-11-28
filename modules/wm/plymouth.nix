@@ -107,7 +107,7 @@ in {
       # --modesets over it.
       systemd.services.plymouth-quit.serviceConfig.ExecStart = [
         ""  # Clear ExecStart before it can be replaced
-        "${getExe' config.boot.plymouth.package "plymouth"} quit --retain-splash"
+        "-${getExe' config.boot.plymouth.package "plymouth"} quit --retain-splash"
       ];
 
       # Hide the console's blinking cursor from the retained frame.
