@@ -77,6 +77,17 @@ with builtins;
       '';
     };
 
+    # Compiling through qemu-user can take ~1:45 hr. Cross-compiling will take
+    # ~20min.
+    boot.kernelPackages =
+      let cross = import pkgs.path {
+            localSystem = "x86_64-linux";
+            crossSystem = "aarch64-linux";
+          };
+      in cross.linuxPackagesFor (cross.callPackage
+        "${self.inputs.nixos-hardware}/raspberry-pi/common/kernel.nix"
+        { rpiVersion = 3; });
+
     # nixos-hardware stages the GPU blobs, u-boot and config.txt onto the
     # firmware partition, both into the image and on every switch.
     hardware.raspberry-pi.firmware = {

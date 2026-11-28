@@ -14,7 +14,7 @@ wakes.
 
 * Install
 The system is built into an SD image elsewhere (e.g. on Udon, which would need
-~boot.binfmt.emulatedSystems = [ "aarch64-linux" ]~):
+~boot.binfmt.emulatedSystems = [ "aarch64-linux" ]~ to assemble the image):
 
 1. Build and write the image to the SD card:
    #+begin_src sh
