@@ -84,7 +84,9 @@
 
 # A host the flake really has: the prompt's answer is checked against hosts/,
 # and "box" (the ssh alias every test uses) is deliberately not one of them.
-(def- a-host (first (sorted (os/dir (hey/path :hosts)))))
+# Directories only: hosts/.git-keep sorts first, and is nobody's machine.
+(def- a-host (first (sorted (filter |(hey/path/directory? (hey/path :hosts $0))
+                                    (os/dir (hey/path :hosts))))))
 (def- profile {:user "someone" :role "server" :home "/home/someone" :uid 1234 :gid 100})
 # A struct can't hold a nil, so a null goes in as a placeholder and comes out
 # as JSON text.

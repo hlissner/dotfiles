@@ -924,8 +924,8 @@
   (test (os/stat (string mailbox "/Fuga - Melodies of Steel") :mode) :directory)
   (test (truthy? (index-of "--delete" (words saves))) false)
   (test (length (filter |(string/has-prefix? "--exclude=/AppData/Local/" $0) (words saves))) 9)
-  # GameNative finds GameNative/CustomGames on its own; the import step, and the ignored flag, are mentioned.
-  (test (has? (string "it scans " games-dir " on its own") out) true)
+  # GameNative scans GameNative/CustomGames once its library is opened; that, the import step, and the ignored flag are mentioned.
+  (test (has? (string "make it scan " games-dir) out) true)
   (test (has? "Import Files" err) true)
   (test (has? "--seed ignored" err) true)
   (test (has? "Fuga: Melodies of Steel → rp6.lan" out) true))
@@ -935,7 +935,7 @@
   (def [code out _ lines] (hey-android* (fn [] (reset-android) ($ rm -rf ,games-dir)) "push" "rp6.lan" "Pragmata" "--no-saves"))
   (test code 0)
   (test (length (rsyncs lines)) 1)
-  (test (has? (string "it scans " games-dir " on its own") out) true)
+  (test (has? (string "make it scan " games-dir) out) true)
   (test (os/stat (string games-dir "/Pragmata") :mode) :directory))
 
 (deftest android/push/romm-save

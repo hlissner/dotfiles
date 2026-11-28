@@ -90,4 +90,11 @@ in {
       };
       expected = { cleared = ""; retains = true; };
     };
+
+  # The unit is restarted on a switch, when there's no plymouthd left to quit;
+  # only the dash keeps that from failing the switch.
+  testSeamlessQuitToleratesAMissingDaemon = {
+    expr = hasPrefix "-/" (last seamless.systemd.services.plymouth-quit.serviceConfig.ExecStart);
+    expected = true;
+  };
 }
