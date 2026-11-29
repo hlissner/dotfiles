@@ -55,6 +55,29 @@
           (zsh $? hey.notify info x > [stderr :null]))
         false))
 
+(deftest hey.ask
+  # -o asks once: a variable that's set is an answer, even one set to nothing.
+  (test (zsh $<_ eval `unset x; hey.ask -o x P 2>/dev/null <<<yes; print -r -- "[$x]"`) "[yes]")
+  (test (zsh $<_ eval `x=; hey.ask -o x P 2>/dev/null <<<yes; print -r -- "[$x]"`) "[]")
+  # Without it, and with -s wherever it likes, it asks.
+  (test (zsh $<_ eval `x=; hey.ask x P -s 2>/dev/null <<<yes; print -r -- "[$x]"`) "[yes]")
+  (hey/with-envvars ["HEYDRYRUN" "1"]
+    (test (zsh $<_ eval `hey.ask x P 2>/dev/null <<<yes; print -r -- "[${x-unset}]"`) "[unset]")))
+
+(deftest hey.fetch
+  (def dir (hey/path/join (hey/path :runtime "test.d") (string "zsh-" (os/getpid) ".fetch")))
+  (os/mkdir dir)
+  (defn fetch [script] (zsh $<_ eval ,(string "cd " dir "; exec 2>/dev/null; " script)))
+  # By date: a copy no older than the server's is kept, a newer one replaces it.
+  (test (fetch `echo one >src; hey.fetch dst file://$PWD/src; cat dst`) "one")
+  (test (fetch `echo two >src; touch -d 2020-01-01 src; hey.fetch dst file://$PWD/src; cat dst`) "one")
+  (test (fetch `echo three >src; touch -d '+1 hour' src; hey.fetch dst file://$PWD/src; cat dst`) "three")
+  # A failure costs me neither the copy I had nor a .part left lying about.
+  (test (fetch `hey.fetch dst file://$PWD/nope; print $? $(<dst) *.part(N)`) "1 three")
+  # -m, by age: good for that long whatever the server has, then fetched again.
+  (test (fetch `echo a >src; hey.fetch -m 15 m file://$PWD/src; echo b >src; hey.fetch -m 15 m file://$PWD/src; cat m`) "a")
+  (test (fetch `touch -d '-20 min' m; hey.fetch -m 15 m file://$PWD/src; cat m`) "b"))
+
 (deftest hey.do
   (test (zsh $<_ hey.do echo 10) "10")
 

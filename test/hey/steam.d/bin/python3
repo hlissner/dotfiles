@@ -1,5 +1,5 @@
 #!/usr/bin/env zsh
-# Stand-in for python3 running steam.janet's romm-saves helper, for
+# Stand-in for python3 running steamos.janet's romm-saves helper, for
 # test/hey/steam.janet. (The CEF client never gets here: the ssh stub answers
 # it itself.) Logs the call, keeps each request (one JSON line) in $LOG.romm,
 # and answers by direction: an upload hands back the zip the suite packed, a

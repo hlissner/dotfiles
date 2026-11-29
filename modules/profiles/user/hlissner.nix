@@ -54,8 +54,6 @@ in mkIf (username == "hlissner") (mkMerge [
 
       Host deck.lan machine.lan
         User deck
-      Host rp6.lan rpd.lan
-        Port 8022
       Host brick.lan brickpro.lan
         WarnWeakCrypto no
         User root

@@ -1,5 +1,5 @@
 #!/usr/bin/env janet
-# Regression tests for lib/hey/steam.janet and bin/steam.d/*.
+# Regression tests for lib/hey/steamos.janet and bin/steamos.d/*.
 #
 # ssh and rsync are stubs (steam.d/bin/*): rsync says what it was asked, ssh
 # runs the remote command in a fake $HOME and answers the CEF client with
@@ -13,8 +13,8 @@
 (use judge)
 (use sh)
 (import hey)
-(import hey/steam)
-(import hey/romm/retroid)
+(import hey/steamos)
+(import hey/retroid)
 (import hey/romm)
 (import spork/json)
 (import spork/base64)
@@ -26,8 +26,8 @@
 (def- uid "14957857")
 
 # The vdf is this machine's, so the shape is whatever Steam writes today.
-(def- local-shortcuts (steam/shortcuts (slurp (steam/shortcuts-file steam-dir uid))))
-(def- pragmata (steam/find-shortcut local-shortcuts "Pragmata"))
+(def- local-shortcuts (steamos/shortcuts (slurp (steamos/shortcuts-file steam-dir uid))))
+(def- pragmata (steamos/find-shortcut local-shortcuts "Pragmata"))
 
 ## Scratch: a fake remote $HOME, per run.
 
@@ -82,7 +82,7 @@
       (pack-rom 7234 {"hollow_knight.exe" "mz" "hollow_knight_Data/level0" "lvl"})
       (pack-rom 7235 {"quake.exe" "mz" "glquake.exe" "mz" "id1/pak0.pak" "pak"})
       (plant-user-dir (string romm-dir "/steamuser"))
-      (def reply (steam/sync-saves {:dir (string romm-dir "/steamuser") :exclude steam/save-excludes
+      (def reply (steamos/sync-saves {:dir (string romm-dir "/steamuser") :exclude steamos/save-excludes
                                     :direction "upload" :latest nil}))
       (spit (string romm-dir "/save.zip") (base64/decode (reply :zip)))
       reply))
@@ -132,7 +132,7 @@
   (spit log ""))
 
 (defn- hey-steam*
-  "Run `hey .steam ARGS` after SETUP; [exit-code stdout stderr log-lines]."
+  "Run `hey .steamos ARGS` after SETUP; [exit-code stdout stderr log-lines]."
   [setup & args]
   (setup)
   (def out @"")
@@ -145,12 +145,12 @@
                        "HEY_STEAM_TEST_ROMM" romm-dir
                        "ROMM_LIBRARY" library
                        "HEY_STEAM_TEST_LOG" log]
-      (first (run ,bin .steam ,;args > ,out > [stderr err]))))
+      (first (run ,bin .steamos ,;args > ,out > [stderr err]))))
   [code (string out) (string err)
    (filter |(not (empty? $0)) (string/split "\n" (string (slurp log))))])
 
 (defn- hey-steam
-  "Run `hey .steam ARGS` against a fresh fake remote."
+  "Run `hey .steamos ARGS` against a fresh fake remote."
   [& args]
   (hey-steam* reset ;args))
 
@@ -180,13 +180,13 @@
   (spit log ""))
 
 (defn- hey-android*
-  "Run `hey .steam ARGS` after SETUP, against a Retroid."
+  "Run `hey .steamos ARGS` after SETUP, against a Retroid."
   [setup & args]
   (hey/with-envvars ["HEY_STEAM_TEST_ANDROID" "1"]
     (hey-steam* setup ;args)))
 
 (defn- hey-android
-  "Run `hey .steam ARGS` against a fresh fake Retroid."
+  "Run `hey .steamos ARGS` against a fresh fake Retroid."
   [& args]
   (hey-android* reset-android ;args))
 
@@ -212,16 +212,16 @@
 (deftest vdf/round-trip
   (def tbl @{"shortcuts" @{"0" @{"appid" 3652376892 "AppName" "Prägmata" "Exe" `"/g/x.exe"` "tags" @{}}
                            "1" @{"appid" 1 "AppName" "b"}}})
-  (test (deep= (steam/read-vdf (write-vdf tbl)) tbl) true))
+  (test (deep= (steamos/read-vdf (write-vdf tbl)) tbl) true))
 
 (deftest vdf/uint32-stays-unsigned
   # The top bit is set on every shortcut appid; a bor would come back negative.
-  (test (get-in (steam/read-vdf (write-vdf @{"n" 3652376892})) ["n"]) 3652376892))
+  (test (get-in (steamos/read-vdf (write-vdf @{"n" 3652376892})) ["n"]) 3652376892))
 
 (deftest vdf/rejects-junk
-  (test-error (steam/read-vdf (string (write-vdf @{"a" "b"}) "x")) "vdf: 1 bytes of trailing data")
-  (test-error (steam/read-vdf "\x01a\0b\0") "vdf: map never closed")
-  (test-error (steam/read-vdf "\x07a\0") "vdf: unknown node type 0x07 at 0"))
+  (test-error (steamos/read-vdf (string (write-vdf @{"a" "b"}) "x")) "vdf: 1 bytes of trailing data")
+  (test-error (steamos/read-vdf "\x01a\0b\0") "vdf: map never closed")
+  (test-error (steamos/read-vdf "\x07a\0") "vdf: unknown node type 0x07 at 0"))
 
 (deftest vdf/real-file
   (test (map |($0 :name) local-shortcuts)
@@ -234,43 +234,43 @@
 (deftest vdf/lowercase-keys
   # Older Steams wrote the keys in lowercase, and still read them.
   (def bytes (write-vdf @{"shortcuts" @{"0" @{"appid" 9 "appname" "Old" "exe" `"/o/o.exe"` "startdir" "/o"}}}))
-  (test (first (steam/shortcuts bytes)) {:appid 9 :exe "\"/o/o.exe\"" :exe-path "/o/o.exe" :icon "" :launch-options "" :name "Old" :start-dir "/o"}))
+  (test (first (steamos/shortcuts bytes)) {:appid 9 :exe "\"/o/o.exe\"" :exe-path "/o/o.exe" :icon "" :launch-options "" :name "Old" :start-dir "/o"}))
 
 ## Pure helpers
 
 (deftest find-shortcut
-  (test (get (steam/find-shortcut local-shortcuts "pragmata") :appid) 3652376892)
-  (test (get (steam/find-shortcut local-shortcuts "Fuga: Melodies of Steel") :appid) 2894349286)
-  (test (steam/find-shortcut local-shortcuts "Fuga") nil))
+  (test (get (steamos/find-shortcut local-shortcuts "pragmata") :appid) 3652376892)
+  (test (get (steamos/find-shortcut local-shortcuts "Fuga: Melodies of Steel") :appid) 2894349286)
+  (test (steamos/find-shortcut local-shortcuts "Fuga") nil))
 
 (deftest relocate
-  (test (steam/relocate pragmata "/home/deck/Games")
+  (test (steamos/relocate pragmata "/home/deck/Games")
         {:dir "/home/deck/Games/PRAGMATA" :exe "/home/deck/Games/PRAGMATA/PRAGMATA.exe"})
   # Trails' StartDir has no trailing slash; Pragmata's does.
-  (test (steam/relocate (steam/find-shortcut local-shortcuts "Trails in the Sky: Chapter 1") "/home/deck/sd/games")
+  (test (steamos/relocate (steamos/find-shortcut local-shortcuts "Trails in the Sky: Chapter 1") "/home/deck/sd/games")
         {:dir "/home/deck/sd/games/Trails in the Sky 1st Chapter"
          :exe "/home/deck/sd/games/Trails in the Sky 1st Chapter/sora_1st.exe"})
   # es-de is a command on $PATH with StartDir ./: nothing to move.
-  (test-error (steam/relocate (steam/find-shortcut local-shortcuts "ES-DE") "/home/deck/Games")
+  (test-error (steamos/relocate (steamos/find-shortcut local-shortcuts "ES-DE") "/home/deck/Games")
               "ES-DE's exe (es-de) isn't inside its start dir (./); nothing to copy")
-  (test-error (steam/relocate {:name "x" :exe-path "/elsewhere/x.exe" :start-dir "/games/x"} "/h/G")
+  (test-error (steamos/relocate {:name "x" :exe-path "/elsewhere/x.exe" :start-dir "/games/x"} "/h/G")
               "x's exe (/elsewhere/x.exe) isn't inside its start dir (/games/x); nothing to copy"))
 
 (deftest artwork
   # The fixture has p.png, .jpg, _hero.jpg and _logo.png; ES-DE's icon is a
   # theme name, not a file.
-  (test (map |[($0 :type) ($0 :ext)] (steam/artwork steam-dir uid 3652376892 "org.es_de.frontend"))
+  (test (map |[($0 :type) ($0 :ext)] (steamos/artwork steam-dir uid 3652376892 "org.es_de.frontend"))
         @[[0 "png"] [1 "jpg"] [2 "png"] [3 "jpg"]])
-  (test (steam/artwork steam-dir uid 2894349286) @[])
+  (test (steamos/artwork steam-dir uid 2894349286) @[])
   # A loose icon file stands in for a missing _icon.
   (test (map |[($0 :type) ($0 :ext)]
-             (steam/artwork steam-dir uid 2894349286 (string steam-dir "/userdata/" uid "/config/grid/3652376892p.png")))
+             (steamos/artwork steam-dir uid 2894349286 (string steam-dir "/userdata/" uid "/config/grid/3652376892p.png")))
         @[[4 "png"]])
-  (test (steam/encode-art (steam/artwork steam-dir uid 3652376892))
+  (test (steamos/encode-art (steamos/artwork steam-dir uid 3652376892))
         @{"0" {:data "UE5H" :ext "png"} "1" {:data "SlBH" :ext "jpg"} "2" {:data "UE5H" :ext "png"} "3" {:data "SlBH" :ext "jpg"}}))
 
 (deftest register-js
-  (def js (steam/register-js {:name "Fuga: Melodies of Steel" :exe "/home/deck/Games/F/TANK.exe"
+  (def js (steamos/register-js {:name "Fuga: Melodies of Steel" :exe "/home/deck/Games/F/TANK.exe"
                               :start-dir "/home/deck/Games/F" :compat "proton_experimental"
                               :art {"0" {:data "UE5H" :ext "png"}}}))
   (test (has? `const name = "Fuga: Melodies of Steel";` js) true)
@@ -283,27 +283,27 @@
   # ...and reports the old exe unquoted, so push can compare it to the one it'd set.
   (test (has? `d.strShortcutExe.replace(/^"(.*)"$/, '$1')` js) true)
   (test (has? "SpecifyCompatTool(appid, compat)" js) true)
-  (def bare (steam/register-js {:name "x" :exe "/x" :start-dir "/" :launch-options "a %command%" :compat ""}))
+  (def bare (steamos/register-js {:name "x" :exe "/x" :start-dir "/" :launch-options "a %command%" :compat ""}))
   (test (has? `const launchOptions = "a %command%";` bare) true)
   (test (has? `const compat = "";` bare) true)
   (test (has? `const art = {};` bare) true))
 
 (deftest cdp-py
   # It only ever runs on the other machine, so at least make sure it parses...
-  (test ($? python3 -I -c "import ast, sys; ast.parse(sys.stdin.read())" < ,(buffer steam/cdp-py)) true)
+  (test ($? python3 -I -c "import ast, sys; ast.parse(sys.stdin.read())" < ,(buffer steamos/cdp-py)) true)
   # ...and survives the trip through the remote shell as one argument.
   (def out @"")
-  ($ sh -c ,(string "printf %s " (hey/shell-quote steam/cdp-py)) > ,out)
-  (test (= (string out) steam/cdp-py) true))
+  ($ sh -c ,(string "printf %s " (hey/shell-quote steamos/cdp-py)) > ,out)
+  (test (= (string out) steamos/cdp-py) true))
 
 ## Saves through RomM
 
 (deftest romm/sync-py
-  (test ($? python3 -I -c "import ast, sys; ast.parse(sys.stdin.read())" < ,(buffer steam/sync-py)) true)
-  (test (string/has-prefix? "# hey:romm-saves\n" steam/sync-py) true)
+  (test ($? python3 -I -c "import ast, sys; ast.parse(sys.stdin.read())" < ,(buffer steamos/sync-py)) true)
+  (test (string/has-prefix? "# hey:romm-saves\n" steamos/sync-py) true)
   (def out @"")
-  ($ sh -c ,(string "printf %s " (hey/shell-quote steam/sync-py)) > ,out)
-  (test (= (string out) steam/sync-py) true))
+  ($ sh -c ,(string "printf %s " (hey/shell-quote steamos/sync-py)) > ,out)
+  (test (= (string out) steamos/sync-py) true))
 
 (deftest romm/pack
   # The fixture's packing: two files, the cache dropped, newest mtime on
@@ -318,8 +318,8 @@
   (test (json/decode names) @[@["AppData/Roaming/Game/settings.ini" "Saved Games/slot1.sav"] "{\"mtime\": 1794225600.0, \"files\": 2}"])
   # Nothing there: nothing to send, not an empty save.
   (def empty (string runtime "-romm/empty")) ($ mkdir -p ,empty)
-  (test (steam/sync-saves {:dir empty :direction "upload" :latest nil}) @{:action "skip" :files 0 :reason "empty"})
-  (test (steam/sync-saves {:dir (string empty "/nope") :direction "upload" :latest nil}) @{:action "skip" :reason "no-dir"}))
+  (test (steamos/sync-saves {:dir empty :direction "upload" :latest nil}) @{:action "skip" :files 0 :reason "empty"})
+  (test (steamos/sync-saves {:dir (string empty "/nope") :direction "upload" :latest nil}) @{:action "skip" :reason "no-dir"}))
 
 (deftest romm/round-trip
   (def zip (slurp (string romm-dir "/save.zip")))
@@ -327,7 +327,7 @@
   ($? rm -rf ,(string runtime "-romm/deck"))
   (def server {:content_hash (planted :hash) :updated_at "2026-11-10T00:00:00Z"})
   (defn sync [& more]
-    (steam/sync-saves (merge {:dir dir :exclude steam/save-excludes :latest server :server_zip (base64/encode (string zip))} ;more)))
+    (steamos/sync-saves (merge {:dir dir :exclude steamos/save-excludes :latest server :server_zip (base64/encode (string zip))} ;more)))
   # No prefix there yet: only --seed makes one.
   (test (sync {:direction "download"}) @{:action "skip" :reason "no-dir"})
   (test (sync {:direction "download" :mkpath true :dry_run true}) @{:action "download" :files 0 :mtime 0 :server_mtime 1794225600})
@@ -345,7 +345,7 @@
   (test (up :action) "upload")
   (test [(up :files) (up :mtime) (up :server_mtime)] [3 1794474000 1794225600])
   (test (up :hash) "f3dd56848820995cf10aee342c652644")
-  (test (steam/sync-saves {:dir dir :direction "upload" :latest nil :dry_run true})
+  (test (steamos/sync-saves {:dir dir :direction "upload" :latest nil :dry_run true})
         @{:action "upload" :files 3 :hash "f3dd56848820995cf10aee342c652644" :mtime 1794474000})
   (test (sync {:direction "download" :latest {:content_hash "stale" :updated_at "2026-11-12T10:00:00Z"}})
         @{:action "skip" :reason "side-newer" :files 3 :hash "f3dd56848820995cf10aee342c652644" :mtime 1794474000 :server_mtime 1794225600})
@@ -358,15 +358,15 @@
   ($ touch -d "2026-11-01 00:00:00 UTC" ,(string older "/Saved Games/slot1.sav") ,(string older "/AppData/Roaming/Game/settings.ini"))
   (spit (string older "/Saved Games/slot1.sav") "stale one")
   ($ touch -d "2026-11-01 00:00:00 UTC" ,(string older "/Saved Games/slot1.sav"))
-  (def down (steam/sync-saves {:dir older :exclude steam/save-excludes :direction "upload" :latest server :server_zip (base64/encode (string zip))}))
+  (def down (steamos/sync-saves {:dir older :exclude steamos/save-excludes :direction "upload" :latest server :server_zip (base64/encode (string zip))}))
   (test [(down :action) (down :reason) (down :mtime) (down :server_mtime)] ["skip" "server-newer" 1793491200 1794225600])
-  (test (get (steam/sync-saves {:dir older :exclude steam/save-excludes :direction "download" :latest server :server_zip (base64/encode (string zip))}) :action) "download")
+  (test (get (steamos/sync-saves {:dir older :exclude steamos/save-excludes :direction "download" :latest server :server_zip (base64/encode (string zip))}) :action) "download")
   (test (string (slurp (string older "/Saved Games/slot1.sav"))) "slot one")
   # A zip off the network is treated as such.
   (def evil @"")
   ($ python3 -I -c "import sys, zipfile, io, base64; b = io.BytesIO(); z = zipfile.ZipFile(b, 'w'); z.writestr('../x', 'no'); z.close(); print(base64.b64encode(b.getvalue()).decode())" > ,evil)
   (def err @"")
-  (test ($? python3 -I -c ,steam/sync-py
+  (test ($? python3 -I -c ,steamos/sync-py
             < ,(buffer (json/encode {:dir dir :direction "download" :force true :latest server :server_zip (string/trim (string evil))}))
             > :null > [stderr err])
         false)
@@ -501,6 +501,40 @@
   (test (has? `"ext":"png"` js) true)
   (test (has? "Pragmata: added on deck.lan as 4242" out) true)
   (test (has? "Pragmata → deck.lan (4242)" out) true))
+
+(deftest shortcut
+  (def art (string runtime ".art"))   # beside the fake remote, which reset wipes
+  ($? rm -rf ,art)
+  ($ mkdir -p ,art)
+  (each f ["capsule.png" "wide.jpg" "icon.png" "notes.txt"] (spit (string art "/" f) "x"))
+  (def [code out _ lines] (hey-steam "shortcut" "deck.lan" "Frontend" "/home/deck/Applications/F.AppImage" "-a" art "-l" "run x"))
+  (test code 0)
+  # The debugger marker, whether it's there, the registering.
+  (test (length (remote-calls lines)) 3)
+  (def js (string (slurp (string log ".js"))))
+  (test (has? `const name = "Frontend";` js) true)
+  (test (has? `const exe = "/home/deck/Applications/F.AppImage";` js) true)
+  (test (has? `const startDir = "/home/deck/Applications` js) true)
+  (test (has? `const launchOptions = "run x";` js) true)
+  # The capsule and the wide one. Never the icon: type 4 lands on the wide one.
+  (test (sort (keys (json/decode (first (peg/match ~(* (thru "const art = ") (<- (to ";"))) js))))) @["0" "3"])
+  (test (has? "Frontend → deck.lan (4242)" out) true)
+  # The icon goes by path, in a call of its own, to the appid Steam gave back.
+  (def [code _ _ lines] (hey-steam "shortcut" "deck.lan" "Frontend" "/x/F" "-i" "/x/F.png"))
+  (test code 0)
+  (test (length (remote-calls lines)) 4)
+  (test (string/trim (string (slurp (string log ".js")))) `SteamClient.Apps.SetShortcutIcon(4242, "/x/F.png")`)
+  (test (first (hey-steam "shortcut" "deck.lan" "Frontend" "/x/F" "-a" "/nonexistent")) 127))
+
+(deftest shortcut/already-there
+  (def [code out _ lines]
+    (hey/with-envvars ["HEY_STEAM_TEST_HAS" "true"]
+      (hey-steam "shortcut" "deck.lan" "Konsole" "/elsewhere/konsole" "-i" "/x.png")))
+  (test code 0)
+  # Asked, and left alone: its exe isn't mine to move.
+  (test (length (remote-calls lines)) 2)
+  (test (has? "AddShortcut" (string (slurp (string log ".js")))) false)
+  (test (has? "Konsole is in deck.lan's Steam already" out) true))
 
 (deftest push/flags
   (def [code _ _ lines] (hey-steam "push" "deck.lan" "pragmata" "-c" "GE-Proton" "-l" "x %command%" "--no-art" "--force"))
@@ -904,10 +938,11 @@
 (deftest android/push
   (def [code out err lines] (hey-android "push" "rp6.lan" "Fuga: Melodies of Steel" "--seed"))
   (test code 0)
-  # uname, the SD card, mkdir; the game; mkdir for the mailbox; the saves (no
+  # uname, the SD card, mkdir; the game; a look for its container, which I'm
+  # not root enough to see; mkdir for the mailbox; the saves (no
   # -l: shared storage has no symlinks). No Steam, and no python: the saves
   # are my prefix's, so the helper isn't needed.
-  (test (verbs (remote-calls lines)) @["ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "rsync -rltDP" "ssh rp6.lan" "rsync -rtDzP"])
+  (test (verbs (remote-calls lines)) @["ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "rsync -rltDP" "ssh rp6.lan" "ssh rp6.lan" "rsync -rtDzP"])
   (test (has? "python3" (string/join lines "\n")) false)
   (def [game saves] (rsyncs lines))
   # Under GameNative/CustomGames on the card, named after the shortcut, not RomM's file.
@@ -983,7 +1018,7 @@
   (def [code out _ lines] (hey-android "pull" "rp6.lan" "Pragmata"))
   (test code 0)
   # uname, the SD card, the listing, the export.
-  (test (verbs (remote-calls lines)) @["ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "rsync -rltDzP"])
+  (test (verbs (remote-calls lines)) @["ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "rsync -rltDzP"])
   (def argv (words (first (rsyncs lines))))
   (test (get argv (- (length argv) 2)) "rp6.lan:/storage/emulated/0/Download/GameNative/Pragmata/")
   (test (= (last argv) (string cache "/hey/romm/saves/Pragmata/")) true)
@@ -1023,7 +1058,7 @@
 (deftest android/pull/direct
   (def [code out _ lines] (hey-android "pull" "rp6.lan" "Pragmata" "--direct"))
   (test code 0)
-  (test (verbs lines) @["ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "rsync -rltDzP"])
+  (test (verbs lines) @["ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "rsync -rltDzP"])
   (def argv (words (last lines)))
   (test (get argv (- (length argv) 2)) "rp6.lan:/storage/emulated/0/Download/GameNative/Pragmata/")
   (test (= (last argv) (string steam-dir "/steamapps/compatdata/3652376892/pfx/drive_c/users/steamuser/")) true)
@@ -1070,3 +1105,78 @@
   (test (os/stat (string games-dir "/Pragmata") :mode) :directory)
   (test (filter |(string/find " rm " $0) lines) @[])
   (test (first (hey-android "rm" "rp6.lan" "Nope")) 127))
+
+## The same, as root (the sshd `hey .retroid sync` sets up): saves go straight
+## in and out of GameNative's containers.
+
+(def- containers (string runtime "/data/data/app.gamenative/files/imagefs_shared/home"))
+(def- container (string containers "/xuser-CUSTOM_GAME_42"))
+# The stub's remote answers with its own paths, the fake $HOME's.
+(def- container-user (string container "/.wine/drive_c/users/xuser/"))
+
+(defn- reset-rooted
+  ``reset-android, where GameNative has scanned Pragmata (its 42) and Fuga (43),
+  but only Pragmata has been launched, so only it has a container.``
+  []
+  (reset-android)
+  ($ mkdir -p ,(string container "/.wine/drive_c/users/xuser/Saved Games"))
+  (spit (string games-dir "/Pragmata/.gamenative") `{"appId":42,"steamgriddbFetched":true,"releaseDate":1}`)
+  (spit (string games-dir "/Fuga - Melodies of Steel/.gamenative") `{"appId":43}`))
+
+(defn- hey-rooted
+  "Run `hey .steamos ARGS` against a fresh fake Retroid that lets me in as root."
+  [& args]
+  (hey/with-envvars ["HEY_STEAM_TEST_ROOT" "1"]
+    (hey-android* reset-rooted ;args)))
+
+(deftest android/root/push
+  (def [code out err lines] (hey-rooted "push" "rp6.lan" "Pragmata"))
+  (test code 0)
+  # No mkdir for a mailbox, and no chores left for my thumbs.
+  (test (verbs (remote-calls lines)) @["ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "rsync -rltDP" "ssh rp6.lan" "rsync -rtDzP"])
+  (def saves (last (rsyncs lines)))
+  (test (string/has-suffix? (string " rp6.lan:" container-user) saves) true)
+  # GameNative's, not root's, or it couldn't save over them.
+  (test (truthy? (peg/find (quote (* " --chown=" :d+ ":" :d+ " ")) saves)) true)
+  (test (truthy? (index-of "-u" (words saves))) true)
+  (test (truthy? (index-of "--delete" (words saves))) false)
+  (test (has? "Import Files" err) false)
+  (test (os/stat (string mailbox "/Pragmata/Saved Games")) nil))
+
+(deftest android/root/push/never-launched
+  (def [code out err lines] (hey-rooted "push" "rp6.lan" "Fuga: Melodies of Steel"))
+  (test code 0)
+  # The game goes; the saves wait for a container to go into.
+  (test (length (rsyncs lines)) 1)
+  (test (has? "Launch it once in GameNative" err) true)
+  (test (has? "Import Files" err) false))
+
+(deftest android/root/pull
+  (def [code out _ lines] (hey-rooted "pull" "rp6.lan" "Pragmata" "--direct"))
+  (test code 0)
+  (def fetch (last (rsyncs lines)))
+  (test (has? (string " rp6.lan:" container-user " ") fetch) true)
+  (test (has? "Download/GameNative" fetch) false)
+  # Scanned but never launched: nothing to pull, and no falling back on an
+  # export that's older than whatever the container will hold.
+  (def [code _ err lines] (hey-rooted "pull" "rp6.lan" "Fuga: Melodies of Steel" "--direct"))
+  (test code 127)
+  (test (has? "Launch it once in GameNative" err) true)
+  (test (rsyncs lines) @[]))
+
+(deftest android/root/rm
+  (def [code out err _] (hey-rooted "rm" "rp6.lan" "Pragmata"))
+  (test code 0)
+  (test (os/stat (string games-dir "/Pragmata")) nil)
+  (test (os/stat container :mode) :directory)
+  (test (has? "container (and saves) are still at" err) true)
+  (test (has? "remove both in its UI" err) false)
+  (def [code _ err _] (hey-rooted "rm" "rp6.lan" "Pragmata" "--saves"))
+  (test code 0)
+  (test (os/stat container) nil)
+  (test (os/stat containers :mode) :directory)
+  (test (has? "--saves deletes them" err) false)
+  # Dry-run: reads only.
+  (def [code _ _ _] (hey-rooted "rm" "-!" "-g" "rp6.lan" "Pragmata" "--saves"))
+  (test code 0)
+  (test (os/stat container :mode) :directory))

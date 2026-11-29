@@ -2,10 +2,10 @@
 # List non-Steam shortcuts on HOST (or here).
 #
 # SYNOPSIS:
-#   hey .steam ls [HOST] [-n] [-g]
+#   hey .steamos ls [HOST] [-n] [-g]
 #
 # DESCRIPTION:
-#   Use this to look up shortcuts before you `hey .steam {push,pull,rm}` them.
+#   Use this to look up shortcuts before you `hey .steamos {push,pull,rm}` them.
 #   Displays one shortcut per row: name, appid, exe, whether its Proton prefix
 #   exists (pfx), and which custom art it has (g=grid h=hero l=logo b=banner
 #   i=icon; local only). HOST's list comes straight from shortcuts.vdf. `romm`
@@ -26,29 +26,31 @@
 
 (use hey)
 (use sh)
-(import hey/steam)
+(import hey/steamos)
 (import hey/romm)
-(import hey/romm/retroid)
+(import hey/retroid)
 
 (def- art-letters {0 "g" 1 "h" 2 "l" 3 "b" 4 "i"})
 
 (defn- local-rows []
-  (def dir (steam/steam-dir))
-  (def uid (steam/user-id dir))
-  (seq [s :in (steam/shortcuts (slurp (steam/shortcuts-file dir uid)))]
+  (def dir (steamos/steam-dir))
+  (def uid (steamos/user-id dir))
+  (seq [s :in (steamos/local-shortcuts)]
     {:name (s :name) :appid (s :appid) :exe (s :exe-path)
-     :pfx (path/directory? (steam/prefix-dir dir (s :appid)))
+     :pfx (path/directory? (steamos/prefix-dir dir (s :appid)))
      :art (string/join (map |(art-letters ($0 :type))
-                            (steam/artwork dir uid (s :appid) (s :icon))))}))
+                            (steamos/artwork dir uid (s :appid) (s :icon))))}))
 
 (defn- remote-rows [host]
-  (def shortcuts (steam/remote-shortcuts host))
-  # One trip for every prefix, not one per shortcut.
+  (def shortcuts (steamos/remote-shortcuts host))
+  # One trip for every prefix, not one per shortcut. The trailing : because
+  # the last test failing isn't ssh failing, which is what I'm asking about.
   (def out @"")
-  ($? ssh ,host
-      ,(string "for a in " (string/join (map |(string ($0 :appid)) shortcuts) " ")
-               "; do test -d " steam/remote-steam-dir "/steamapps/compatdata/$a/pfx && echo $a; done")
-      > ,out > [stderr :null])
+  (unless ($? ssh ,host
+              ,(string "for a in " (string/join (map |(string ($0 :appid)) shortcuts) " ")
+                       "; do test -d " steamos/remote-steam-dir "/steamapps/compatdata/$a/pfx && echo $a; done; :")
+              > ,out > [stderr :null])
+    (echof :warn "Couldn't ask %s which prefixes it has; the pfx column is a guess" host))
   (def present (string/split "\n" (string out)))
   (seq [s :in shortcuts]
     {:name (s :name) :appid (s :appid) :exe (s :exe-path)
@@ -62,15 +64,16 @@
 (defn- romm-rows []
   (seq [r :in (romm/roms)]
     {:name (r :name) :appid (r :id) :exe (r :file)
-     :pfx (steam/archive? (r :file)) :pfx-label "arc" :art ""}))
+     :pfx (steamos/archive? (r :file)) :pfx-label "arc" :art ""}))
 
 (defmain [_ host &opts names? [-n --names] gamenative? [-g --gamenative]]
   (def rows
-    (cond
-      (nil? host) (local-rows)
-      (= host romm/pseudo-host) (romm-rows)
-      (or gamenative? (retroid/android? host)) (android-rows host)
-      (remote-rows host)))
+    (if (nil? host)
+      (local-rows)
+      (case (steamos/host-kind host gamenative?)
+        :romm (romm-rows)
+        :android (android-rows host)
+        (remote-rows host))))
   (if names?
     (each r rows (print (r :name)))
     (let [width (max 4 ;(map |(length ($0 :name)) rows))

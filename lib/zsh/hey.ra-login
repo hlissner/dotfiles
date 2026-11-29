@@ -1,0 +1,21 @@
+#!/usr/bin/env zsh
+# hey.ra-login AGENT
+#
+# Trades my RetroAchievements password for the login token an emulator would
+# otherwise trade it for on the device, so the password never has to touch one.
+# AGENT is the User-Agent: they ask that a client say who it is.
+#
+# Leaves the login in $ra_user and $ra_token, asking for it only the once: a
+# username I skipped or a password they turned down stays that way for
+# whichever device comes next. Start with both (and $ra_pass) unset.
+
+[[ ${ra_token-} ]] && return
+hey.ask -o ra_user "RetroAchievements username (empty to skip)"
+[[ ${ra_user-} ]] && hey.ask -o -s ra_pass "RetroAchievements password for $ra_user"
+[[ ${ra_pass-} ]] || return 1
+ra_token=$(print -rn -- $ra_pass | curl -fsS -A $1 \
+    -d r=login --data-urlencode u=$ra_user --data-urlencode p@- \
+    https://retroachievements.org/dorequest.php | jq -er 'select(.Success).Token') && return
+hey.warn "RetroAchievements login failed; log in on the device instead"
+ra_pass=
+return 1

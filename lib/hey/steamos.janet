@@ -1,4 +1,4 @@
-# lib/hey/steam.janet
+# lib/hey/steamos.janet
 #
 # For talking to Steam and SteamOS (CEF debugging needs to be enabled; if you
 # have Decky installed CEF is enabled).
@@ -7,7 +7,7 @@
 (use sh)
 (import spork/base64)
 (import ./romm)
-(import ./romm/retroid)
+(import ./retroid)
 
 (def remote-steam-dir ".local/share/Steam")
 
@@ -42,6 +42,18 @@
 (def excludes
   "Excluded dirs as rsync flags, anchored to the user dir."
   (map |(string "--exclude=/AppData/Local/" $0 "/") excluded-dirs))
+
+(defn rsync-saves
+  ``A user dir's saves from SRC to DEST, one of which is on HOST. VERB (:send
+  or :fetch) is only which way the complaint reads.``
+  [verb name host src dest &named force? links? chown mkpath?]
+  (default links? true)
+  (unless (do? $? rsync ,(if links? "-rltDzP" "-rtDzP")
+               ,;(if chown [(string "--chown=" chown)] [])
+               ,;(if force? [] ["-u"]) ,;(if mkpath? ["--mkpath"] [])
+               ,;excludes ,(string src "/") ,(string dest "/"))
+    (abort (if (= verb :send) "Couldn't send %s's saves to %s" "Couldn't fetch %s's saves from %s")
+           name host)))
 
 (def save-excludes
   "Excluded dirs as paths relative to the user dir, for the zip."
@@ -107,6 +119,12 @@
      :start-dir (strip-quotes (or (field e "StartDir") ""))
      :launch-options (or (field e "LaunchOptions") "")
      :icon (or (field e "icon") "")}))
+
+(defn local-shortcuts
+  "This machine's non-steam shortcuts."
+  []
+  (def dir (steam-dir))
+  (shortcuts (slurp (shortcuts-file dir (user-id dir)))))
 
 (defn find-shortcut
   "The shortcut called NAME (case insensitive); nil otherwise."
@@ -440,6 +458,26 @@ print(json.dumps(result.get("result", {}).get("value")))
   (unless ($? ssh ,host `printf %s "$HOME"` > ,out > [stderr :null])
     (abort "Can't reach %s over ssh" host))
   (string out))
+
+(defn host-kind
+  ``What HOST is: :romm, :android (GameNative; taken on faith when
+  GAMENATIVE?) or :steam. QUIET? never asks HOST, and calls what it can't
+  tell :steam.``
+  [host &opt gamenative? quiet?]
+  (cond
+    (= host romm/pseudo-host) :romm
+    (or gamenative? (and (not quiet?) (retroid/android? host))) :android
+    :steam))
+
+(defn remote-mkdir [host path]
+  (unless (do? $? ssh ,host ,(string "mkdir -p " (shell-quote path)))
+    (abort "Couldn't create %s on %s" path host)))
+
+(defn remote-rm
+  "Delete PATH on HOST, and all under it. WHAT is what to call it if that fails."
+  [host path &opt what]
+  (unless (do? $? ssh ,host ,(string "rm -rf " (shell-quote path)))
+    (abort "Couldn't delete %s on %s" (or what path) host)))
 
 (defn remote-shortcuts [host &opt uid]
   (default uid (user-id (steam-dir)))

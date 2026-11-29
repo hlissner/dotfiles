@@ -1,0 +1,15 @@
+#!/usr/bin/env zsh
+# hey.ask [-s] [-o] VAR PROMPT
+#
+# Prompts on stderr and reads the answer into VAR. -s keeps it off the screen.
+# -o asks once: a VAR that's set is left be, even one set to nothing, which is
+# how an answer of "skip" gets remembered. So start with VAR unset.
+# Asks nothing under HEYDRYRUN, leaving VAR as it was.
+
+local -a secret once
+zparseopts -D -E -- s=secret o=once
+(( $#once && ${(P)+1} )) && return
+[[ ${HEYDRYRUN:-} ]] && { hey.warn "Dry run: not asking for: $2"; return }
+print -n -u2 "$2: "
+read -r $secret $1 || :
+(( $#secret )) && print -u2

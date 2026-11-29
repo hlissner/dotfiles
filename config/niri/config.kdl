@@ -324,6 +324,12 @@ window-rule {
     shadow { off; }
     background-effect { blur false; }
 }
+window-rule {
+    match app-id=r#"^com.freerdp.client.sdl3$"#
+    match app-id=r#"^.scrcpy-wrapped$"#
+    open-floating true
+    open-fullscreen false
+}
 
 
 // * binds

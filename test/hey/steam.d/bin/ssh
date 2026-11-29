@@ -4,21 +4,28 @@
 # except the CEF client, which only ever answers what the suite tells it to.
 # One line per call; the CEF client is a screenful of python.
 #
-# With HEY_STEAM_TEST_ANDROID set the remote is a Retroid: uname says Android,
+# With HEY_STEAM_TEST_ANDROID set the remote is a Retroid: it has a build.prop,
 # and /storage (the SD card) is mnt/storage under the fake $HOME, so the paths
 # the lib builds from it hit the fake too. Termux's ~/storage/shared link is
 # the fake $HOME's storage/shared, as on the device.
+#
+#
+# With HEY_STEAM_TEST_ROOT set too, the sshd is the root one `hey .retroid
+# sync` sets up: id says 0, and GameNative's private /data/data is
+# data/data under the fake $HOME.
 setopt extendedglob
 print -r -- "ssh $1 ${2%%$'\n'*}" >> $HEY_STEAM_TEST_LOG
+[[ -n $HEY_STEAM_TEST_ROOT ]] && function id { print 0 }
 cd $HEY_STEAM_TEST_REMOTE || exit 255
 export HOME=$HEY_STEAM_TEST_REMOTE
 local cmd=$2
 if [[ -n $HEY_STEAM_TEST_ANDROID ]]; then
-  [[ $cmd == "uname -o" ]] && { print Android; exit 0; }
+  [[ $cmd == "[ -e /system/build.prop ]"* ]] && { print Android; exit 0; }
   # Only a bare /storage/ (after a space, quote or | -- not one already under
   # $HOME, where a path character precedes it).
   cmd=${cmd//(#b)([^[:alnum:]_.\/-])\/storage\//$match[1]$HEY_STEAM_TEST_REMOTE/mnt/storage/}
   cmd=${cmd/#\/storage\//$HEY_STEAM_TEST_REMOTE/mnt/storage/}
+  cmd=${cmd//(#b)([^[:alnum:]_.\/-])\/data\/data\//$match[1]$HEY_STEAM_TEST_REMOTE/data/data/}
 fi
 case $cmd in
   # The saves helper is real shell work on the fake remote: run it, and let
@@ -32,6 +39,8 @@ case $cmd in
       exit
     fi
     if grep -q RemoveShortcut $HEY_STEAM_TEST_LOG.js; then print -r -- '{}'; exit; fi
+    # `shortcut` asks whether Steam has one by that name before it adds it.
+    if grep -q 'allApps\.some(' $HEY_STEAM_TEST_LOG.js; then print -r -- ${HEY_STEAM_TEST_HAS:-false}; exit; fi
     # The fake Steam knows two games: Pragmata is 4242 (with a prefix), Fuga 777.
     local appid=4242 dir=PRAGMATA exe=PRAGMATA.exe
     if grep -q 'const name = "Fuga: Melodies of Steel";' $HEY_STEAM_TEST_LOG.js; then

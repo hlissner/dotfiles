@@ -120,7 +120,7 @@ __hey_ssh_host() {
   _hosts
 }
 
-# Where `hey .steam push/pull` can send saves: an ssh host, or RomM itself.
+# Where `hey .steamos push/pull` can send saves: an ssh host, or RomM itself.
 __hey_steam_host() {
   local expl
   _wanted steam-hosts expl 'save store' compadd romm
@@ -138,7 +138,7 @@ __hey_edit_target() {
 # Shortcut names, off the live shortcuts.vdf: a few milliseconds of janet.
 __hey_steam_games() {
   local expl
-  local -a games=( ${(f)"$(command $_hey_bin .steam ls -n 2>/dev/null)"} )
+  local -a games=( ${(f)"$(command $_hey_bin .steamos ls -n 2>/dev/null)"} )
   (( $#games )) && _wanted games expl 'game' compadd -a games
 }
 

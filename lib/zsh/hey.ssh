@@ -1,0 +1,9 @@
+#!/usr/bin/env zsh
+# hey.ssh DIR [SSH_ARGS...] HOST COMMAND
+#
+# ssh, down one connection per host that's kept in DIR. For a script that'd
+# otherwise shake hands a few hundred times over. DIR is the caller's to make
+# and to delete; the connection hangs up a minute after its last use.
+
+ssh -o StrictHostKeyChecking=accept-new \
+  -o ControlMaster=auto -o ControlPath=$1/%C -o ControlPersist=60 "${@:2}"

@@ -1,0 +1,29 @@
+#!/usr/bin/env zsh
+# hey.fetch [-m MINUTES] FILE URL [CURL_ARGS...]
+#
+# Downloads URL to FILE, unless the server's copy is no newer than the one I
+# have. FILE is replaced whole or not at all.
+#
+# -m is for an API, which has no date to go by: FILE is good for MINUTES and
+# fetched afresh after that.
+#
+# $GITHUB_TOKEN, if set, goes along to GitHub's API, which otherwise allows 60
+# requests an hour.
+
+local -a minutes fresh how=(-R)
+zparseopts -D -- m:=minutes
+local file=$1 url=$2
+if (( $#minutes )); then
+  fresh=( $file(Nmm-$minutes[2]) )
+  (( $#fresh )) && return
+  how=()
+elif [[ -f $file ]]; then
+  # -R stamped the server's date on it last time, so -z can skip the download,
+  # in which case curl writes nothing at all.
+  how+=(-z $file)
+fi
+[[ $url == https://api.github.com/* && ${GITHUB_TOKEN:-} ]] \
+  && how+=(-H "Authorization: Bearer $GITHUB_TOKEN")
+curl -fsSL $how --create-dirs -o $file.part "${@:3}" $url || { rm -f $file.part; return 1 }
+[[ -s $file.part ]] && mv -f $file.part $file
+rm -f $file.part
