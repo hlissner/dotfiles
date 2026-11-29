@@ -23,7 +23,9 @@ in {
           let pinentry = pkgs.pinentry-rofi.override { rofi = pkgs.rofi-unwrapped; };
               exe = pinentry.meta.mainProgram;
           in mkWrapper pinentry ''
-            wrapProgram "$out/bin/${exe}" --set-default ROFI_PLACEHOLDER '"Enter passphrase..."'
+            wrapProgram "$out/bin/${exe}" \
+              --set-default ROFI_PLACEHOLDER '"Enter passphrase..."' \
+              --run '${config.hey.bin} wm play-sound notify-critical >/dev/null 2>&1 &'
           '' // { meta.mainProgram = exe; };
       };
     };
