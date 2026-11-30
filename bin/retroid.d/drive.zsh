@@ -54,6 +54,14 @@ function announced {  # connect|pairing [ADDR] -> ADDR:PORT...
   print -rl -- ${(u)found}
 }
 
+# adb asks $HOME where to keep its keys and nobody else: no $ANDROID_USER_HOME,
+# no XDG. So it gets a home of its own, where .android is the home itself.
+# scrcpy too: adb's clients mkdir ~/.android as readily as its daemon.
+android=${XDG_DATA_HOME:-$HOME/.local/share}/android
+[[ -e $android/.android ]] || { mkdir -p $android && ln -sfn . $android/.android } \
+  || hey.abort "Couldn't give adb a home in $android"
+function adb { HOME=$android command adb "$@" }
+
 function reachable { [[ $(adb -s $serial get-state 2>&1) == device ]] }
 
 host= port= reset=
@@ -78,6 +86,9 @@ function root {  # COMMAND
 
 function cleanup {
   [[ $serial ]] && adb disconnect $serial &>/dev/null
+  # adb's daemon outlives everything that ever asked for it. It goes with the
+  # last device, so a second drive (or a cable) doesn't lose it under itself.
+  [[ $(adb devices 2>/dev/null) == *$'\t'* ]] || adb kill-server &>/dev/null
   [[ $was ]] || return 0
   # Left set, adbd would listen on the network whenever USB debugging is on.
   # And cat, not mv: the file keeps the owner adbd expects that way.
@@ -106,7 +117,7 @@ serial= was=
 if [[ $host && ! $port && $(root 'id -u' 2>/dev/null) == 0 ]]; then
   # The key Wireless debugging's pairing would have put there, and the port
   # `adb tcpip` would have set, without a cable or a dialog between us.
-  key=$(<${ANDROID_USER_HOME:-$HOME/.android}/adbkey.pub) || hey.abort "adb has no key of its own yet?"
+  key=$(<$android/adbkey.pub) || hey.abort "adb has no key of its own yet?"
   # adbd reads no further than the key, so the comment is mine to sign: what
   # cleanup removes is a line I wrote, be it this run or one that was killed,
   # and never a key that got there some other way.
@@ -172,4 +183,4 @@ if [[ ! ( ${HEYDRYRUN:-} && $was ) ]]; then
 fi
 
 title=$(adb -s $serial shell getprop ro.product.model </dev/null 2>/dev/null)
-hey.do scrcpy -s $serial --window-title "${title:-${host:-$serial}}" "$@"
+hey.do env HOME=$android scrcpy -s $serial --window-title "${title:-${host:-$serial}}" "$@"
