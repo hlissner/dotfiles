@@ -24,7 +24,7 @@
 # ARGUMENTS:
 #   * HOST @hosts
 
-lock=hey-wakelock  # lib/sshd.zsh's napper knows it by name
+lock=hey-wakelock  # sync.zsh's napper knows it by name
 
 zparseopts -D -F -- -on=yes -off=no || exit 1
 (( $#yes + $#no == 1 )) || hey.abort "Expected one of --on or --off"
