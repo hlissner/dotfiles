@@ -9,53 +9,54 @@
 # DESCRIPTION:
 #   HOST is a handheld I can ssh into as root, which takes no unlocking:
 #   Retroid's firmware will run a script as root for the asking (SELinux being
-#   permissive on top). CARD, the root of a mounted SD card, is how a
-#   handheld with nothing on it becomes one: it gets hey/root-sshd.sh, which
-#   starts an sshd on port 22 that takes my key and nothing else, and the
-#   sshd itself, since Android has none. Put the card in and run the script:
-#   Settings > Handheld Settings > Advanced > Run script as root. That's the
-#   one thing to do by hand, again after every reboot. Everything here, and
+#   permissive on top). CARD, the root of a mounted SD card, is how a handheld
+#   with nothing on it becomes one (see SETUP). Everything here, and
 #   `hey .steamos` and `hey .retroid drive`, goes through that sshd.
-#
-#   That script also turns OLED Ultra Black Mode back on, the panel having
-#   forgotten it over the reboot.
-#
-#   And leaves a watcher behind that puts the handheld in airplane mode once
-#   its screen has been off for five minutes with nothing much crossing its
-#   Wi-Fi (a download, an rsync of mine, or `hey .retroid caffeine 1` holds it
-#   off), and takes it out
-#   again when the screen comes back. Android won't do this itself, and
-#   Retroid ships with Doze off, so it otherwise sits in a bag chatting to the
-#   router. So: a handheld that's asleep doesn't answer ssh. Wake it first.
-#   And one that reboots (or runs flat) while asleep comes up still in
-#   airplane mode, with no watcher to undo it until the script is run again.
-#
-#   The sshd (and rsync, which `hey .steamos` wants) are Termux's builds, taken
-#   from its package repo and unpacked under /data/local/hey. No Termux on
-#   the device, and no app store to get it from.
 #
 #   Safe to re-run: every step looks at the device first and only acts on what
 #   differs, so a second run changes nothing and says so by saying nothing in
 #   green.
 #
-#   Installs Obtainium and the apps in the table below, each at its latest
-#   release and with Obtainium named as its installer, which is what lets
-#   Obtainium update them later without asking. Then has Obtainium track
-#   them, along with the rest of the Emulation Pack if it tracks nothing yet.
+#   Given a CARD:
 #
-#   Makes Bios/ and Roms/ on the SD card and points RetroArch (BIOS, file
-#   browser, RetroAchievements) at them. Grants Obtainium, RetroArch and
-#   Argosy the permissions they'd otherwise nag for.
+#   1. Puts hey/root-sshd.sh on it, which starts an sshd on port 22 that takes
+#      my key and nothing else, and the sshd itself, since Android has none.
 #
-#   Argosy gets my RomM server and token, my RetroAchievements login and
-#   those two folders, each only where it has none of its own: a setting made
-#   on the device wins over mine.
+#      The sshd (and rsync, which `hey .steamos` wants) are Termux's builds,
+#      taken from its package repo and unpacked under /data/local/hey. No
+#      Termux on the device, and no app store to get it from.
 #
-#   Asks for a RomM client API token and my RetroAchievements login, only for
-#   a device that lacks them. An empty answer skips that step. The tokens
-#   land on the device in plaintext, which is how Argosy and RetroArch keep
-#   them anyway; the RetroAchievements password goes to retroachievements.org
-#   and no further.
+#   2. Makes Bios/ and Roms/ on it.
+#
+#   Given a HOST:
+#
+#   1. Makes Bios/ and Roms/ on its SD card, if they aren't there yet.
+#
+#   2. Brings hey/ on that card up to date, for the next boot: a new key of
+#      mine, a newer sshd, or a new idea of what the script should do.
+#
+#   3. Installs Obtainium and the apps in the table below, each at its latest
+#      release and with Obtainium named as its installer, which is what lets
+#      Obtainium update them later without asking.
+#
+#   4. Grants Obtainium, RetroArch and Argosy the permissions they'd otherwise
+#      nag for.
+#
+#   5. Has Obtainium track those apps, along with the rest of the Emulation
+#      Pack if it tracks nothing yet.
+#
+#   6. Points RetroArch (BIOS, file browser, RetroAchievements) at Bios/ and
+#      Roms/.
+#
+#   7. Gives Argosy my RomM server and token, my RetroAchievements login and
+#      those two folders, each only where it has none of its own: a setting
+#      made on the device wins over mine.
+#
+#      Asks for a RomM client API token and my RetroAchievements login, only
+#      for a device that lacks them. An empty answer skips that step. The
+#      tokens land on the device in plaintext, which is how Argosy and
+#      RetroArch keep them anyway; the RetroAchievements password goes to
+#      retroachievements.org and no further.
 #
 #   Not handled: every emulator but RetroArch takes its game folder from
 #   Android's folder picker, which leaves a grant with the system as well as
@@ -65,6 +66,32 @@
 #
 #   GitHub allows 60 unauthenticated API requests an hour and a run spends one
 #   per GitHub-hosted app. $GITHUB_TOKEN, if set, lifts that.
+#
+# SETUP:
+#   For a handheld with nothing on it but Wi-Fi.
+#
+#   1. Format an SD card:
+#
+#        sudo parted -s /dev/sdX mklabel msdos mkpart primary 1MiB 100%
+#        sudo mkfs.exfat -L RETROID /dev/sdX1
+#
+#   2. Mount the SD card here.
+#
+#   3. Bootstrap it (with sudo sshd):
+#
+#        hey .retroid sync /run/media/$USER/CARD
+#
+#   4. Put it back in the handheld and run the script: Settings > Handheld
+#      Settings > Advanced > Run script as root > /sdcard/hey/root-sshd.sh.
+#
+#      Must be done after every reboot.
+#
+#   5. From here: `hey .retroid sync HOST`.
+#
+#   Leaves a watcher behind that toggles airplane mode once its screen has been
+#   off for five minutes (and little-to-no Wi-Fi traffic). Turns it back off
+#   when the screen turns on. Use `hey .retroid wakelock --on HOST` to keep it
+#   awake.
 #
 # ARGUMENTS:
 #   * HOST @hosts

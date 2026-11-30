@@ -6,34 +6,51 @@
 #   hey .brick sync --ssh HOST...
 #
 # DESCRIPTION:
-#   CARD is the root of a mounted SD card. One with no NextUI on it gets the
-#   latest release's base zip unpacked onto it first (format it FAT32
-#   yourself); otherwise NextUI can be installed or freshly copied and not yet
-#   booted. Safe to re-run: files are copied only when they differ, and
-#   settings already on the card win over mine. The exceptions,
-#   which are always fixed: Grout's Pico-8 mapping, the LEDs' colour and
-#   brightness, and the NextUI settings listed below (NextUI writes every key
-#   out on first boot, so there'd be no telling its defaults from a choice).
+#   CARD is the root of a mounted SD card: blank (see SETUP), or with NextUI
+#   installed, or freshly copied and not yet booted. Safe to re-run: files are
+#   copied only when they differ, and settings already on the card win over
+#   mine. The exceptions, which are always fixed: Grout's Pico-8 mapping, the
+#   LEDs' colour and brightness, and the NextUI settings listed below (NextUI
+#   writes every key out on first boot, so there'd be no telling its defaults
+#   from a choice).
 #
-#   On an unbooted card, the release's own nextui.updater.pakz unpacks over my
-#   Updater.pak at first boot. Re-run afterwards if that one's older.
+#   1. Unpacks the latest NextUI release's base zip onto a card with no NextUI
+#      on it.
 #
-#   Installs the latest Grout, PICO.pak (Pico-8 standalone), NativeSSH, Cheat
-#   Manager, Battery Care and NextUI Updater; unpacks Pico-8's Raspberry Pi
-#   build (pico/arm.zip in my RomM's firmware) into Bios/PICO; points Grout at
-#   my RomM; turns every LED red, at 80% brightness; caps charging at 80%
-#   (roughly, while asleep: Battery Care
-#   can't count from in there, so the charger gets a lower voltage to stop at
-#   instead); and leaves boot hooks that add my Wi-Fi network to the
-#   device's wpa_supplicant.conf, make its sshd take my public key and no
-#   passwords, set its timezone, and flash my boot logo (the last two once
-#   per value; the logo needs magick to draw it).
+#   2. Installs the latest Grout, PICO.pak (Pico-8 standalone), NativeSSH,
+#      Cheat Manager, Battery Care and NextUI Updater.
 #
-#   NextUI itself gets: the Quick Menu as its first screen, battery
-#   percentage and clock shown, haptics on, game
-#   art at half the screen's width, my red for its main and accent colours,
-#   L4 (L3 on a plain Brick) opening Grout and R4 (R3) Settings, and
-#   RetroAchievements enabled and logged in.
+#      On an unbooted card, the release's own nextui.updater.pakz unpacks over
+#      my Updater.pak at first boot. Re-run afterwards if that one's older.
+#
+#   3. Points Grout at my RomM, and maps Pico-8 to PICO.pak.
+#
+#      Not handled: Grout's save sync needs a one-time device registration in
+#      its settings, and Grout must match RomM's version (this installs the
+#      latest).
+#
+#   4. Unpacks Pico-8's Raspberry Pi build (pico/arm.zip in my RomM's
+#      firmware) into Bios/PICO.
+#
+#   5. Caps charging at 80%. Roughly, while asleep: Battery Care can't count
+#      from in there, so the charger gets a lower voltage to stop at instead.
+#
+#   6. Sets NextUI up: the Quick Menu as its first screen, battery percentage
+#      and clock shown, haptics on, game art at half the screen's width, my
+#      red for its main and accent colours, L4 (L3 on a plain Brick) opening
+#      Grout and R4 (R3) Settings, and RetroAchievements enabled and logged
+#      in.
+#
+#   7. Turns every LED red, at 80% brightness.
+#
+#   8. Leaves boot hooks that add my Wi-Fi network to the device's
+#      wpa_supplicant.conf, make its sshd take my public key and no passwords,
+#      set its timezone, and flash my boot logo.
+#
+#      The last two once per value; the logo needs magick to draw it.
+#
+#   9. With --ssh, sends what differs to the device and restarts NextUI if
+#      its settings were among it.
 #
 #   Asks for a RomM client API token, my RetroAchievements login and the
 #   Wi-Fi SSID/passphrase, only for a card that lacks them. An empty answer
@@ -43,8 +60,25 @@
 #   RetroAchievements password goes to retroachievements.org and no further,
 #   and only the login token it buys is kept.
 #
-#   Not handled: Grout's save sync needs a one-time device registration in its
-#   settings, and Grout must match RomM's version (this installs the latest).
+# SETUP:
+#   For a new card, or a new Brick.
+#
+#   1. Format the card FAT32:
+#
+#        sudo mkfs.vfat -F 32 -n BRICK /dev/sdX1
+#
+#   2. Mount the card and bootstrap NextUI and the rest to it (will prompt for
+#      wifi, retroachievements api key, etc):
+#
+#        hey .brick sync /run/media/$USER/BRICK
+#
+#   3. Unmount it, put it in the Brick and turn it on. NextUI installs itself on
+#      first boot and the hooks see to Wi-Fi, my ssh key, the timezone and the
+#      logo (which shows from the boot after).
+#
+#   4. Turn on sshd: Tools > NativeSSH.
+#
+#   5. From here: `hey .brick sync --ssh HOST`.
 #
 # OPTIONS:
 #   --ssh

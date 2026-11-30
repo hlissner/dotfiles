@@ -6,52 +6,60 @@
 #
 # DESCRIPTION:
 #   HOST is a Steam Deck or Steam Machine that's on the network with its sshd
-#   running, which is the part to do by hand: in Desktop Mode, `passwd`, then
-#   `sudo systemctl enable --now sshd`. The first run logs in with that
-#   password (ssh asks for it), once; after it there's no password to log in
-#   with.
+#   running, which is the part to do by hand (see SETUP). Safe to re-run:
+#   every step looks at the device first and only acts on what differs, so a
+#   second run changes nothing and says so by saying nothing in green.
 #
-#   Safe to re-run: every step looks at the device first and only acts on what
-#   differs, so a second run changes nothing and says so by saying nothing in
-#   green.
+#   1. Adds my public key to deck's authorized_keys, then has sshd take keys
+#      and nothing else, by way of a drop-in in /etc/ssh/sshd_config.d.
 #
-#   Adds my public key to deck's authorized_keys, then has sshd take keys and
-#   nothing else, by way of a drop-in in /etc/ssh/sshd_config.d. Only once a
-#   login with a key has been seen to work, and undone if sshd -t objects.
+#      Only once a login with a key has been seen to work, and undone if
+#      sshd -t objects.
 #
-#   Installs, each only where it's missing, since each updates itself from
-#   then on: Decky Loader, with its own installer; the plugins in the table
-#   below, from Decky's store or a GitHub release; EmuDeck's AppImage and
-#   ES-DE's in ~/Applications; RommDeck, by its own installer, background
-#   service included; and Moonlight, as a flatpak of deck's own.
+#   2. Installs Decky Loader, with its own installer, and the plugins in the
+#      table below, from Decky's store or a GitHub release.
 #
-#   Eden's nightly is the exception, and is kept at the latest: the PGO build
-#   for whichever CPU the device has, at ~/Applications/Eden.AppImage, which
-#   is where EmuDeck keeps its own and so where its launchers look.
+#      Each only where it's missing, like everything else installed here bar
+#      Eden, since each updates itself from then on.
 #
-#   Adds ES-DE and RommDeck to Steam, artwork and all, unless Steam has one
-#   by that name already. That's `hey .steamos shortcut`, over Steam's CEF
-#   debugger, which Decky's installer switches on and a restart of Steam
-#   brings up; until then the shortcuts wait for the next run.
+#   3. Installs EmuDeck's AppImage and ES-DE's in ~/Applications, and
+#      RommDeck, by its own installer, background service included.
 #
-#   A Steam Machine, being the one under the TV, also gets Firefox and
-#   Jellyfin (flatpaks, like Moonlight) and shortcuts to them: Jellyfin,
-#   Firefox, and Firefox as a kiosk for each of Netflix, YouTube and Flixtor.
-#   Their artwork is SteamGridDB's, fetched by URL, no account needed.
+#   4. Keeps Eden's nightly at the latest: the PGO build for whichever CPU the
+#      device has, at ~/Applications/Eden.AppImage, which is where EmuDeck
+#      keeps its own and so where its launchers look.
 #
-#   Pairs that Moonlight with this machine's Sunshine, under the device's
-#   short name (which is what modules.games.sunshine.clients goes by), unless
-#   it's paired already or there's no Sunshine here. No PIN to carry across:
-#   Moonlight is started headless with one I made up, and Sunshine is given
-#   the same over its web API. A Sunshine that wasn't running is started for
-#   it and stopped again. Asks for the web UI's password.
+#   5. Installs Moonlight, as a flatpak of deck's own, and pairs it with this
+#      machine's Sunshine, under the device's short name (which is what
+#      modules.games.sunshine.clients goes by), unless it's paired already or
+#      there's no Sunshine here.
 #
-#   Makes the certificate KRDP serves, which is all `hey .steamos drive` needs
-#   set up: it starts and stops the server itself.
+#      No PIN to carry across: Moonlight is started headless with one I made
+#      up, and Sunshine is given the same over its web API. A Sunshine that
+#      wasn't running is started for it and stopped again. Asks for the web
+#      UI's password.
 #
-#   Asks for deck's sudo password, only on a device with something to do as
-#   root (Decky, a plugin, sshd), which a second run has not. It goes to that
-#   device's sudo over ssh's stdin and no further.
+#   6. On a Steam Machine, being the one under the TV: installs Firefox and
+#      Jellyfin (flatpaks, like Moonlight).
+#
+#   7. Adds ES-DE and RommDeck to Steam, artwork and all, unless Steam has one
+#      by that name already. That's `hey .steamos shortcut`, over Steam's CEF
+#      debugger, which Decky's installer switches on and a restart of Steam
+#      brings up; until then the shortcuts wait for the next run.
+#
+#      A Steam Machine also gets Jellyfin, Firefox, and Firefox as a kiosk for
+#      each of Netflix, YouTube and Flixtor. Their artwork is SteamGridDB's,
+#      fetched by URL, no account needed.
+#
+#   8. Makes the certificate KRDP serves, which is all `hey .steamos drive`
+#      needs set up: it starts and stops the server itself.
+#
+#   9. Does as root, in one go, what the steps above left for it: Decky, its
+#      plugins and sshd's drop-in.
+#
+#      Asks for deck's sudo password, only on a device with something to do
+#      as root, which a second run has not. It goes to that device's sudo
+#      over ssh's stdin and no further.
 #
 #   Not handled: EmuDeck's setup is a wizard, in Desktop Mode. RommDeck's
 #   first launch pairs it with RomM. A freshly installed Decky shows up after
@@ -59,6 +67,23 @@
 #
 #   GitHub allows 60 unauthenticated API requests an hour and a run spends at
 #   most three. $GITHUB_TOKEN, if set, lifts that.
+#
+# SETUP:
+#   On the device, once. There's nothing to install: SteamOS ships OpenSSH,
+#   switched off, and deck with no password to log in (or sudo) with.
+#
+#   1. Switch to Desktop Mode (Steam button > Power > Switch to Desktop) and
+#      open Konsole.
+#
+#   2. Give deck a password:
+#
+#        passwd
+#
+#   3. Start sshd, now and on every boot:
+#
+#        sudo systemctl enable --now sshd
+#
+#   4. From here: `hey .steamos sync HOST`
 #
 # ARGUMENTS:
 #   * HOST @hosts
