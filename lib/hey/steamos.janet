@@ -460,13 +460,13 @@ print(json.dumps(result.get("result", {}).get("value")))
   (string out))
 
 (defn host-kind
-  ``What HOST is: :romm, :android (GameNative; taken on faith when
-  GAMENATIVE?) or :steam. QUIET? never asks HOST, and calls what it can't
-  tell :steam.``
-  [host &opt gamenative? quiet?]
+  ``What HOST is to `hey .steamos`: :romm or :steam. An Android is neither,
+  and `hey .retroid`'s to deal with. QUIET? never asks HOST.``
+  [host &opt quiet?]
   (cond
     (= host romm/pseudo-host) :romm
-    (or gamenative? (and (not quiet?) (retroid/android? host))) :android
+    (and (not quiet?) (retroid/android? host))
+    (abort "%s is an Android, not a Steam machine; that's `hey .retroid`'s to deal with" host)
     :steam))
 
 (defn remote-mkdir [host path]
@@ -774,3 +774,75 @@ reply("skip", "side-newer", files=n, hash=digest, mtime=newest, server_mtime=smt
             entry)
 
         (abort "%s: sync-py answered %q" name (reply :action))))))
+
+## What `hey .steamos` and `hey .retroid` both do, whatever is on the other end.
+
+(defn shortcut-here
+  "My shortcut called NAME, or whose folder on a Retroid would be; nil otherwise."
+  [name]
+  (def shortcuts (local-shortcuts))
+  (or (find-shortcut shortcuts name)
+      (let [lower (string/ascii-lower name)]
+        (find |(= lower (string/ascii-lower (retroid/folder-name ($0 :name)))) shortcuts))))
+
+(defn shortcut-here! [name]
+  (or (shortcut-here name)
+      (abort "No shortcut called %q here; `hey .steamos ls` knows the names" name)))
+
+(defn local-saves
+  "Where SHORTCUT's saves go here, which has to exist already."
+  [shortcut]
+  (or (prefix-here shortcut)
+      (abort "%s has no prefix here; launch it once so there's somewhere to put the saves" (shortcut :name))))
+
+(defn push-targets
+  ``What a push of GAMES sends, as [targets roms]: each game as relocate wants
+  it, and RomM's ROM for each by the name it ends up with. They're RomM's,
+  unpacked here, with EXE the one to run; or with LOCAL?, my own shortcuts as
+  they stand, and no ROMs. Every name has to check out before the first byte
+  leaves, or a typo in the second game strands the first half-done.``
+  [games &named local? exe]
+  (when (and exe local?)
+    (abort "-e picks a ROM's exe; a shortcut here already has one"))
+  (when (and exe (> (length games) 1))
+    (abort "-e names one exe; push one GAME at a time with it"))
+  (def all (local-shortcuts))
+  (def roms @{})
+  (def targets
+    (if local?
+      (seq [game :in games]
+        (def s (or (find-shortcut all game)
+                   (abort "No shortcut called %q here; `hey .steamos ls` knows the names" game)))
+        (try (relocate s "/") ([e] (abort "%s" e)))
+        s)
+      (let [pid (romm/platform-id)
+            found (seq [game :in games] [game (find-rom game pid)])]
+        (seq [[game rom] :in found]
+          (def s (or (find-shortcut all game) (find-shortcut all (rom :title))))
+          (def g (romm-game rom (unpack-rom rom) :shortcut s :exe exe))
+          (put roms (g :name) rom)
+          g))))
+  [targets roms])
+
+(defn copy-game
+  "GAME's start dir to REMOTE-DIR on HOST."
+  [host game remote-dir]
+  (def start-dir (string/trimr (game :start-dir) "/"))
+  (echof :g "%s: copying %s to %s:%s" (game :name) (path/abbrev start-dir) host remote-dir)
+  (remote-mkdir host remote-dir)
+  (unless (do? $? rsync -rltDP ,(string start-dir "/") ,(string host ":" remote-dir "/"))
+    (abort "Couldn't copy %s to %s" (game :name) host)))
+
+(defn print-rows
+  ``An ls's ROWS ({:name :appid :exe :pfx :art}, and :pfx-label for what the
+  pfx column means when it isn't one), or with NAMES? just their names.``
+  [rows names?]
+  (if names?
+    (each r rows (print (r :name)))
+    (let [width (max 4 ;(map |(length ($0 :name)) rows))
+          pad |(string $0 (string/repeat " " (- $1 (length $0))))]
+      (each r rows
+        (printf "%s  %10s  %s  %s %s"
+                (pad (r :name) width) (string (r :appid))
+                (if (r :pfx) (get r :pfx-label "pfx") "   ")
+                (pad (r :art) 4) (r :exe))))))

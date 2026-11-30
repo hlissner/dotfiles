@@ -2,24 +2,20 @@
 # List non-Steam shortcuts on HOST (or here).
 #
 # SYNOPSIS:
-#   hey .steamos ls [HOST] [-n] [-g]
+#   hey .steamos ls [HOST] [-n]
 #
 # DESCRIPTION:
 #   Use this to look up shortcuts before you `hey .steamos {push,pull,rm}` them.
 #   Displays one shortcut per row: name, appid, exe, whether its Proton prefix
 #   exists (pfx), and which custom art it has (g=grid h=hero l=logo b=banner
 #   i=icon; local only). HOST's list comes straight from shortcuts.vdf. `romm`
-#   is a special target that lists the Windows ROMs push installs from.
-#
-#   Android HOSTs (GameNative) lists the game folders in GameNative/CustomGames
-#   on its SD card instead: name, no appid, whether anything is waiting in its
-#   Download/GameNative/GAME/ mailbox (mbx), and the exe.
+#   is a special target that lists the Windows ROMs push installs from (arc:
+#   whether it's an archive push can unpack). An Android HOST (GameNative) is
+#   `hey .retroid ls`'s.
 #
 # OPTIONS:
 #   -n, --names
 #     Names only, one per line. What the completion reads.
-#   -g, --gamenative
-#     Treat HOST as an Android/GameNative device without asking it.
 #
 # ARGUMENTS:
 #   1 HOST @ssh-host
@@ -28,7 +24,6 @@
 (use sh)
 (import hey/steamos)
 (import hey/romm)
-(import hey/retroid)
 
 (def- art-letters {0 "g" 1 "h" 2 "l" 3 "b" 4 "i"})
 
@@ -57,29 +52,16 @@
      :pfx (truthy? (index-of (string (s :appid)) present))
      :art ""}))
 
-(defn- android-rows [host]
-  (seq [g :in (retroid/games host)]
-    {:name (g :name) :appid "-" :exe (g :exe) :pfx (g :mbx) :pfx-label "mbx" :art ""}))
-
 (defn- romm-rows []
   (seq [r :in (romm/roms)]
     {:name (r :name) :appid (r :id) :exe (r :file)
      :pfx (steamos/archive? (r :file)) :pfx-label "arc" :art ""}))
 
-(defmain [_ host &opts names? [-n --names] gamenative? [-g --gamenative]]
-  (def rows
+(defmain [_ host &opts names? [-n --names]]
+  (steamos/print-rows
     (if (nil? host)
       (local-rows)
-      (case (steamos/host-kind host gamenative?)
+      (case (steamos/host-kind host)
         :romm (romm-rows)
-        :android (android-rows host)
-        (remote-rows host))))
-  (if names?
-    (each r rows (print (r :name)))
-    (let [width (max 4 ;(map |(length ($0 :name)) rows))
-          pad |(string $0 (string/repeat " " (- $1 (length $0))))]
-      (each r rows
-        (printf "%s  %10s  %s  %s %s"
-                (pad (r :name) width) (string (r :appid))
-                (if (r :pfx) (get r :pfx-label "pfx") "   ")
-                (pad (r :art) 4) (r :exe))))))
+        (remote-rows host)))
+    names?))

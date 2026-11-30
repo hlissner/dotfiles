@@ -131,9 +131,9 @@
                        "3" (shortcut-entry 999 "Konsole" "/usr/bin/konsole" "/usr/bin")}}))
   (spit log ""))
 
-(defn- hey-steam*
-  "Run `hey .steamos ARGS` after SETUP; [exit-code stdout stderr log-lines]."
-  [setup & args]
+(defn- hey*
+  "Run `hey FRONT ARGS` after SETUP; [exit-code stdout stderr log-lines]."
+  [front setup & args]
   (setup)
   (def out @"")
   (def err @"")
@@ -145,9 +145,14 @@
                        "HEY_STEAM_TEST_ROMM" romm-dir
                        "ROMM_LIBRARY" library
                        "HEY_STEAM_TEST_LOG" log]
-      (first (run ,bin .steamos ,;args > ,out > [stderr err]))))
+      (first (run ,bin ,front ,;args > ,out > [stderr err]))))
   [code (string out) (string err)
    (filter |(not (empty? $0)) (string/split "\n" (string (slurp log))))])
+
+(defn- hey-steam*
+  "Run `hey .steamos ARGS` after SETUP."
+  [setup & args]
+  (hey* ".steamos" setup ;args))
 
 (defn- hey-steam
   "Run `hey .steamos ARGS` against a fresh fake remote."
@@ -180,13 +185,13 @@
   (spit log ""))
 
 (defn- hey-android*
-  "Run `hey .steamos ARGS` after SETUP, against a Retroid."
+  "Run `hey .retroid ARGS` after SETUP, against a Retroid."
   [setup & args]
   (hey/with-envvars ["HEY_STEAM_TEST_ANDROID" "1"]
-    (hey-steam* setup ;args)))
+    (hey* ".retroid" setup ;args)))
 
 (defn- hey-android
-  "Run `hey .steamos ARGS` against a fresh fake Retroid."
+  "Run `hey .retroid ARGS` against a fresh fake Retroid."
   [& args]
   (hey-android* reset-android ;args))
 
@@ -936,7 +941,7 @@
   (test (get (hey-android "ls" "-n" "rp6.lan") 1) "Fuga - Melodies of Steel\nHollow Knight\nPragmata\nTrails in the Sky - Chapter 1\n"))
 
 (deftest android/push
-  (def [code out err lines] (hey-android "push" "rp6.lan" "Fuga: Melodies of Steel" "--seed"))
+  (def [code out err lines] (hey-android "push" "rp6.lan" "Fuga: Melodies of Steel"))
   (test code 0)
   # uname, the SD card, mkdir; the game; a look for its container, which I'm
   # not root enough to see; mkdir for the mailbox; the saves (no
@@ -959,10 +964,9 @@
   (test (os/stat (string mailbox "/Fuga - Melodies of Steel") :mode) :directory)
   (test (truthy? (index-of "--delete" (words saves))) false)
   (test (length (filter |(string/has-prefix? "--exclude=/AppData/Local/" $0) (words saves))) 9)
-  # GameNative scans GameNative/CustomGames once its library is opened; that, the import step, and the ignored flag are mentioned.
+  # GameNative scans GameNative/CustomGames once its library is opened; that and the import step are mentioned.
   (test (has? (string "make it scan " games-dir) out) true)
   (test (has? "Import Files" err) true)
-  (test (has? "--seed ignored" err) true)
   (test (has? "Fuga: Melodies of Steel → rp6.lan" out) true))
 
 (deftest android/push/first-time
@@ -1002,7 +1006,7 @@
   (test (has? "No SD card in rp6.lan" err) true))
 
 (deftest android/push/dry-run
-  (def [code out err lines] (hey-android "push" "-!" "-g" "rp6.lan" "Pragmata"))
+  (def [code out err lines] (hey-android "push" "-!" "rp6.lan" "Pragmata"))
   (test code 0)
   # RomM is read, nothing is fetched, the Retroid is never touched.
   (test (remote-calls lines) @[])
@@ -1100,7 +1104,7 @@
   (test (os/stat (string mailbox "/Pragmata")) nil)
   (test (has? "--saves deletes them" err) false)
   # Dry-run: reads only.
-  (def [code _ _ lines] (hey-android "rm" "-!" "-g" "rp6.lan" "Pragmata"))
+  (def [code _ _ lines] (hey-android "rm" "-!" "rp6.lan" "Pragmata"))
   (test code 0)
   (test (os/stat (string games-dir "/Pragmata") :mode) :directory)
   (test (filter |(string/find " rm " $0) lines) @[])
@@ -1124,7 +1128,7 @@
   (spit (string games-dir "/Fuga - Melodies of Steel/.gamenative") `{"appId":43}`))
 
 (defn- hey-rooted
-  "Run `hey .steamos ARGS` against a fresh fake Retroid that lets me in as root."
+  "Run `hey .retroid ARGS` against a fresh fake Retroid that lets me in as root."
   [& args]
   (hey/with-envvars ["HEY_STEAM_TEST_ROOT" "1"]
     (hey-android* reset-rooted ;args)))
@@ -1177,6 +1181,24 @@
   (test (os/stat containers :mode) :directory)
   (test (has? "--saves deletes them" err) false)
   # Dry-run: reads only.
-  (def [code _ _ _] (hey-rooted "rm" "-!" "-g" "rp6.lan" "Pragmata" "--saves"))
+  (def [code _ _ _] (hey-rooted "rm" "-!" "rp6.lan" "Pragmata" "--saves"))
   (test code 0)
   (test (os/stat container :mode) :directory))
+
+## Each front-end to its own kind of host
+
+(deftest wrong-front-end
+  # A Retroid, asked the Deck's way: told where to go, and nothing done to it.
+  (each args [["push" "rp6.lan" "Pragmata"] ["pull" "rp6.lan" "Pragmata"] ["rm" "rp6.lan" "Pragmata"] ["ls" "rp6.lan"]]
+    (def [code _ err lines]
+      (hey/with-envvars ["HEY_STEAM_TEST_ANDROID" "1"]
+        (hey* ".steamos" reset-android ;args)))
+    (test code 127)
+    (test (has? "rp6.lan is an Android, not a Steam machine; that's `hey .retroid`'s" err) true)
+    (test (length (remote-calls lines)) 1))
+  # And a Deck the Retroid's way.
+  (each args [["push" "deck.lan" "Pragmata"] ["pull" "deck.lan" "Pragmata"] ["rm" "deck.lan" "Pragmata"] ["ls" "deck.lan"]]
+    (def [code _ err lines] (hey* ".retroid" reset ;args))
+    (test code 127)
+    (test (has? "deck.lan isn't an Android; `hey .steamos` is for what runs Steam" err) true)
+    (test (length (remote-calls lines)) 1)))

@@ -74,6 +74,12 @@
   ($? ssh ,host "[ -e /system/build.prop ] && echo Android" > ,out > [stderr :null])
   (= (string/trim (string out)) "Android"))
 
+(defn android!
+  "HOST had better be an Android: `hey .retroid` has nothing to say to a Deck."
+  [host]
+  (unless (android? host)
+    (abort "%s isn't an Android; `hey .steamos` is for what runs Steam" host)))
+
 (defn games-dir [host]
   (def out @"")
   (unless ($? ssh ,host
