@@ -39,7 +39,27 @@ in {
   config = mkIf cfg.enable (mkMerge [
     ## The CLI itself ------------------------------------------------------
     {
-      user.packages = [ llmAgents.claude-code ];
+      # Claude hardcodes ~/.claude in some places (because of course it does),
+      # so the directory gets created even if it isn't used, so I have to delete
+      # it manually to keep it out of $HOME. Obey XDG damn it!
+      user.packages = [
+        (mkWrapper llmAgents.claude-code ''
+          rm "$out/bin/claude"
+          cat >"$out/bin/claude" <<'EOF'
+          #!${pkgs.runtimeShell}
+          sweep() {
+            local exe
+            for exe in /proc/[0-9]*/exe; do
+              [[ $(readlink "$exe" 2>/dev/null) == */.claude-wrapped ]] && return
+            done
+            find "$HOME/.claude" -depth -type d -empty -delete 2>/dev/null
+          }
+          trap sweep EXIT
+          ${llmAgents.claude-code}/bin/claude "$@"
+          EOF
+          chmod +x "$out/bin/claude"
+        '')
+      ];
 
       environment.shellAliases = {
         cl  = "claude";
