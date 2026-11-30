@@ -6,9 +6,9 @@
 # whatever the suite says. What's pinned is the binary VDF reader, how a game
 # moves house, and that push/pull send the right dir to the right prefix --
 # the remote appid, never mine -- without ever deleting a save. An Android
-# remote (HEY_STEAM_TEST_ANDROID) is a Retroid running GameNative: games on the
-# SD card, saves through its Download/GameNative mailbox, nothing asked of a
-# Steam that isn't there.
+# remote (HEY_STEAM_TEST_ANDROID) is a Retroid running GameNative, with me in
+# as root: games on the SD card, saves in and out of its Wine containers,
+# nothing asked of a Steam that isn't there.
 
 (use judge)
 (use sh)
@@ -161,27 +161,35 @@
 
 (def- sd (string runtime "/mnt/storage/1234-5678"))
 (def- games-dir (string sd "/GameNative/CustomGames"))
-(def- mailbox (string runtime "/mnt/storage/emulated/0/Download/GameNative"))
+(def- containers (string runtime "/data/data/app.gamenative/files/imagefs_shared/home"))
+(defn- container-of [n] (string containers "/xuser-CUSTOM_GAME_" n))
+(def- container (container-of 42))
+# The stub's remote answers with its own paths, the fake $HOME's.
+(def- container-user (string container "/.wine/drive_c/users/xuser/"))
 
 (defn- reset-android
-  ``A fresh fake Retroid: an SD card holding GameNative/CustomGames with
-  Pragmata (whose saves sit in the mailbox), Fuga (not), Hollow Knight (in the
-  mailbox; no shortcut here) and Trails (in the mailbox; a shortcut here with
-  no prefix, and RomM hasn't got it), Termux's shared storage link, and no
-  Steam anywhere.``
+  ``A fresh fake Retroid, and me root on it: an SD card holding
+  GameNative/CustomGames, every game in it scanned (Pragmata is GameNative's
+  42, Fuga 43, Hollow Knight 44, Trails 45) and all but Fuga launched, so
+  with a container. Hollow Knight has no shortcut here; Trails has one with
+  no prefix, and RomM hasn't got it. No Steam anywhere.``
   []
   ($? rm -rf ,runtime)
-  ($ mkdir -p ,(string games-dir "/Pragmata/Bin") ,(string games-dir "/Fuga - Melodies of Steel")
-     ,(string games-dir "/Hollow Knight") ,(string games-dir "/Trails in the Sky - Chapter 1")
-     ,(string games-dir "/Not a game") ,(string runtime "/mnt/storage/emulated/0") ,(string runtime "/mnt/storage/self")
-     ,(string mailbox "/Pragmata/AppData") ,(string mailbox "/Hollow Knight/AppData")
-     ,(string mailbox "/Trails in the Sky - Chapter 1/AppData")
-     # An empty mailbox is no mailbox.
-     ,(string mailbox "/Fuga - Melodies of Steel"))
+  ($ mkdir -p ,(string games-dir "/Pragmata/Bin") ,(string games-dir "/Not a game")
+     ,(string runtime "/mnt/storage/emulated/0") ,(string runtime "/mnt/storage/self"))
   (spit (string games-dir "/Pragmata/Bin/PRAGMATA.exe") "")
-  (spit (string games-dir "/Fuga - Melodies of Steel/TANK.exe") "")
-  (spit (string games-dir "/Hollow Knight/hollow_knight.exe") "")
-  (spit (string games-dir "/Trails in the Sky - Chapter 1/sora_1st.exe") "")
+  (each [n name exe] [[43 "Fuga - Melodies of Steel" "TANK.exe"] [44 "Hollow Knight" "hollow_knight.exe"]
+                      [45 "Trails in the Sky - Chapter 1" "sora_1st.exe"] [42 "Pragmata" nil]]
+    ($ mkdir -p ,(string games-dir "/" name))
+    (when exe (spit (string games-dir "/" name "/" exe) ""))
+    # As GameNative writes them: no newline at the end of either, every drive
+    # run together, slashes escaped. The folder is where the game was when it
+    # first ran, which needn't be where it is.
+    (spit (string games-dir "/" name "/.gamenative") (string `{"appId":` n `,"steamgriddbFetched":true,"releaseDate":1}`))
+    (unless (= n 43)
+      ($ mkdir -p ,(string (container-of n) "/.wine/drive_c/users/xuser/Saved Games"))
+      (spit (string (container-of n) "/.container")
+            (string `{"id":"CUSTOM_GAME_` n `","name":"","drives":"D:\/storage\/emulated\/0\/DownloadE:\/data\/data\/app.gamenative\/storageA:\/storage\/1234-5678\/CustomGames\/` name `","executablePath":"x.exe"}`))))
   (spit log ""))
 
 (defn- hey-android*
@@ -929,44 +937,60 @@
 (deftest android/ls
   (def [code out _ lines] (hey-android "ls" "rp6.lan"))
   (test code 0)
-  # uname, the SD card, the listing: no vdf, no python.
+  # Who I am there, the SD card, the listing: no vdf, no python.
   (test (verbs lines) @["ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan"])
   (test (has? "python3" (string/join lines "\n")) false)
+  # pfx: launched, so there's a container with saves in it.
   (test (deep= (string/split "\n" (string/trim out))
                @[(string "Fuga - Melodies of Steel                -            " games-dir "/Fuga - Melodies of Steel/TANK.exe")
-                 (string "Hollow Knight                           -  mbx       " games-dir "/Hollow Knight/hollow_knight.exe")
-                 (string "Pragmata                                -  mbx       " games-dir "/Pragmata/Bin/PRAGMATA.exe")
-                 (string "Trails in the Sky - Chapter 1           -  mbx       " games-dir "/Trails in the Sky - Chapter 1/sora_1st.exe")])
+                 (string "Hollow Knight                           -  pfx       " games-dir "/Hollow Knight/hollow_knight.exe")
+                 (string "Pragmata                                -  pfx       " games-dir "/Pragmata/Bin/PRAGMATA.exe")
+                 (string "Trails in the Sky - Chapter 1           -  pfx       " games-dir "/Trails in the Sky - Chapter 1/sora_1st.exe")])
         true)
   (test (get (hey-android "ls" "-n" "rp6.lan") 1) "Fuga - Melodies of Steel\nHollow Knight\nPragmata\nTrails in the Sky - Chapter 1\n"))
 
+(deftest android/not-root
+  # Let in, but as nobody who can reach a container: said so, and nothing tried.
+  (each args [["push" "rp6.lan" "Pragmata"] ["pull" "rp6.lan" "Pragmata"] ["rm" "rp6.lan" "Pragmata"] ["ls" "rp6.lan"]]
+    (def [code _ err lines]
+      (hey/with-envvars ["HEY_STEAM_TEST_UID" "2000"] (hey-android ;args)))
+    (test code 127)
+    (test (has? "ssh got me into rp6.lan as uid 2000, not root" err) true)
+    (test (length (remote-calls lines)) 1)
+    (test (os/stat (string games-dir "/Pragmata") :mode) :directory)))
+
 (deftest android/push
-  (def [code out err lines] (hey-android "push" "rp6.lan" "Fuga: Melodies of Steel"))
+  (def [code out err lines] (hey-android "push" "rp6.lan" "Pragmata"))
   (test code 0)
-  # uname, the SD card, mkdir; the game; a look for its container, which I'm
-  # not root enough to see; mkdir for the mailbox; the saves (no
-  # -l: shared storage has no symlinks). No Steam, and no python: the saves
-  # are my prefix's, so the helper isn't needed.
-  (test (verbs (remote-calls lines)) @["ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "rsync -rltDP" "ssh rp6.lan" "ssh rp6.lan" "rsync -rtDzP"])
+  # Who I am there, the SD card, mkdir; the game; a look for its container;
+  # the saves, straight into it. No Steam, and no python: the saves are my
+  # prefix's, so the helper isn't needed.
+  (test (verbs (remote-calls lines)) @["ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "rsync -rltDP" "ssh rp6.lan" "rsync -rtDzP"])
   (test (has? "python3" (string/join lines "\n")) false)
   (def [game saves] (rsyncs lines))
   # Under GameNative/CustomGames on the card, named after the shortcut, not RomM's file.
-  (test (= game (string "rsync -rltDP " unpacked "/Fuga - Melodies of Steel/ rp6.lan:" games-dir "/Fuga - Melodies of Steel/")) true)
-  (test (os/stat (string games-dir "/Fuga - Melodies of Steel") :mode) :directory)
-  # Into the mailbox itself (no subdir), by its absolute path, never through
-  # ~/storage/shared; and made over ssh, not --mkpath.
-  (test (string/has-suffix? (string " " steam-dir "/steamapps/compatdata/2894349286/pfx/drive_c/users/steamuser/"
-                                    " rp6.lan:/storage/emulated/0/Download/GameNative/Fuga - Melodies of Steel/")
+  (test (= game (string "rsync -rltDP " unpacked "/Pragmata/ rp6.lan:" games-dir "/Pragmata/")) true)
+  (test (string/has-suffix? (string " " steam-dir "/steamapps/compatdata/3652376892/pfx/drive_c/users/steamuser/"
+                                    " rp6.lan:" container-user)
                             saves)
         true)
+  # GameNative's, not root's, or it couldn't save over them.
+  (test (truthy? (peg/find (quote (* " --chown=" :d+ ":" :d+ " ")) saves)) true)
   (test (truthy? (index-of "-u" (words saves))) true)
   (test (truthy? (index-of "--mkpath" (words saves))) false)
-  (test (os/stat (string mailbox "/Fuga - Melodies of Steel") :mode) :directory)
   (test (truthy? (index-of "--delete" (words saves))) false)
   (test (length (filter |(string/has-prefix? "--exclude=/AppData/Local/" $0) (words saves))) 9)
-  # GameNative scans GameNative/CustomGames once its library is opened; that and the import step are mentioned.
+  # GameNative scans GameNative/CustomGames once its library is opened, and that's all that's left to my thumbs.
   (test (has? (string "make it scan " games-dir) out) true)
-  (test (has? "Import Files" err) true)
+  (test (has? "Pragmata → rp6.lan" out) true))
+
+(deftest android/push/never-launched
+  (def [code out err lines] (hey-android "push" "rp6.lan" "Fuga: Melodies of Steel"))
+  (test code 0)
+  # The game goes, under the shortcut's name made fit for a folder; the saves
+  # wait for a container to go into.
+  (test (deep= (rsyncs lines) @[(string "rsync -rltDP " unpacked "/Fuga - Melodies of Steel/ rp6.lan:" games-dir "/Fuga - Melodies of Steel/")]) true)
+  (test (has? "Launch it once in GameNative" err) true)
   (test (has? "Fuga: Melodies of Steel → rp6.lan" out) true))
 
 (deftest android/push/first-time
@@ -979,7 +1003,7 @@
 
 (deftest android/push/romm-save
   # No shortcut here, so no prefix: RomM's save is unpacked here (the helper
-  # runs on this side, never on the Retroid) and rsynced into the mailbox.
+  # runs on this side, never on the Retroid) and rsynced into the container.
   (def [code out err lines] (hey-android "push" "rp6.lan" "Hollow Knight"))
   (test code 0)
   (test (filter |(and (string/has-prefix? "ssh " $0) (string/find "python3" $0)) lines) @[])
@@ -988,10 +1012,9 @@
   (def [game saves] (rsyncs lines))
   (test (= game (string "rsync -rltDP " unpacked "/Hollow Knight/ rp6.lan:" games-dir "/Hollow Knight/")) true)
   (test (string/has-suffix? (string " " cache "/hey/romm/saves/Hollow Knight/"
-                                    " rp6.lan:/storage/emulated/0/Download/GameNative/Hollow Knight/")
+                                    " rp6.lan:" (container-of 44) "/.wine/drive_c/users/xuser/")
                             saves)
         true)
-  (test (has? "Import Files" err) true)
   # Nothing on RomM for it either: nothing to send, and said so.
   (def [code _ err lines] (hey-android "push" "rp6.lan" "Quake" "-e" "quake.exe"))
   (test code 0)
@@ -1013,18 +1036,19 @@
   (test (filter |(string/find "/content/" $0) lines) @[])
   (def all (string out err))
   (test (has? (string "DRYRUN: rsync -rltDP " unpacked "/Pragmata/ rp6.lan:$SDCARD/GameNative/CustomGames/Pragmata/") all) true)
-  (test (has? "rp6.lan:/storage/emulated/0/Download/GameNative/Pragmata/" all) true)
+  (test (has? "to Pragmata's container on rp6.lan, once it has one" all) true)
   (test (has? "AddShortcut" all) false))
 
 (deftest android/pull
-  # The export comes here into the cache, goes up to RomM from there, and
-  # RomM's newest comes down into my prefix; the device never runs python.
+  # The container's user dir comes here into the cache, goes up to RomM from
+  # there, and RomM's newest comes down into my prefix; the device never runs
+  # python.
   (def [code out _ lines] (hey-android "pull" "rp6.lan" "Pragmata"))
   (test code 0)
-  # uname, the SD card, the listing, the export.
+  # Who I am there, the SD card, the listing, the container.
   (test (verbs (remote-calls lines)) @["ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "rsync -rltDzP"])
   (def argv (words (first (rsyncs lines))))
-  (test (get argv (- (length argv) 2)) "rp6.lan:/storage/emulated/0/Download/GameNative/Pragmata/")
+  (test (= (get argv (- (length argv) 2)) (string "rp6.lan:" container-user)) true)
   (test (= (last argv) (string cache "/hey/romm/saves/Pragmata/")) true)
   (test (truthy? (index-of "-u" argv)) false)
   (test (length (filter |(string/has-prefix? "--exclude=/AppData/Local/" $0) argv)) 9)
@@ -1064,18 +1088,18 @@
   (test code 0)
   (test (verbs lines) @["ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "rsync -rltDzP"])
   (def argv (words (last lines)))
-  (test (get argv (- (length argv) 2)) "rp6.lan:/storage/emulated/0/Download/GameNative/Pragmata/")
+  (test (= (get argv (- (length argv) 2)) (string "rp6.lan:" container-user)) true)
   (test (= (last argv) (string steam-dir "/steamapps/compatdata/3652376892/pfx/drive_c/users/steamuser/")) true)
   (test (truthy? (index-of "-u" argv)) true)
   (test (requests) @[])
   (test (truthy? (index-of "-u" (words (last (get (hey-android "pull" "rp6.lan" "Pragmata" "--direct" "--force") 3))))) false))
 
 (deftest android/pull/refusals
-  # There, but never exported: nothing to read, say what to click.
-  (def [code _ err lines] (hey-android "pull" "rp6.lan" "Fuga: Melodies of Steel"))
+  # Scanned but never launched: no container, so nothing to pull.
+  (def [code _ err lines] (hey-android "pull" "rp6.lan" "Fuga: Melodies of Steel" "--direct"))
   (test code 127)
   (test (rsyncs lines) @[])
-  (test (has? "Export Files" err) true)
+  (test (has? "Launch it once in GameNative" err) true)
   # Known here, not there.
   (def [code _ err lines] (hey-android "pull" "rp6.lan" "ES-DE"))
   (test code 127)
@@ -1094,96 +1118,48 @@
   (test (has? "python3" (string/join lines "\n")) false)
   (test (os/stat (string games-dir "/Pragmata")) nil)
   (test (os/stat (string games-dir "/Fuga - Melodies of Steel") :mode) :directory)
-  # The export is the only saves we can reach: kept, and said so; the UI does the rest.
-  (test (os/stat (string mailbox "/Pragmata") :mode) :directory)
-  (test (has? "--saves deletes them" err) true)
-  (test (has? "remove both in its UI" err) true)
+  # The saves are kept, and said so.
+  (test (os/stat container :mode) :directory)
+  (test (has? "container (and saves) are still at" err) true)
+  (test (has? "until its Library is next opened" err) true)
   (test (has? "Pragmata ✗ rp6.lan" out) true)
   (def [code _ err _] (hey-android "rm" "rp6.lan" "Pragmata" "--saves"))
   (test code 0)
-  (test (os/stat (string mailbox "/Pragmata")) nil)
+  (test (os/stat container) nil)
+  (test (os/stat (container-of 44) :mode) :directory)
   (test (has? "--saves deletes them" err) false)
   # Dry-run: reads only.
-  (def [code _ _ lines] (hey-android "rm" "-!" "rp6.lan" "Pragmata"))
+  (def [code _ _ lines] (hey-android "rm" "-!" "rp6.lan" "Pragmata" "--saves"))
   (test code 0)
   (test (os/stat (string games-dir "/Pragmata") :mode) :directory)
+  (test (os/stat container :mode) :directory)
   (test (filter |(string/find " rm " $0) lines) @[])
   (test (first (hey-android "rm" "rp6.lan" "Nope")) 127))
 
-## The same, as root (the sshd `hey .retroid sync` sets up): saves go straight
-## in and out of GameNative's containers.
-
-(def- containers (string runtime "/data/data/app.gamenative/files/imagefs_shared/home"))
-(def- container (string containers "/xuser-CUSTOM_GAME_42"))
-# The stub's remote answers with its own paths, the fake $HOME's.
-(def- container-user (string container "/.wine/drive_c/users/xuser/"))
-
-(defn- reset-rooted
-  ``reset-android, where GameNative has scanned Pragmata (its 42) and Fuga (43),
-  but only Pragmata has been launched, so only it has a container.``
-  []
-  (reset-android)
-  ($ mkdir -p ,(string container "/.wine/drive_c/users/xuser/Saved Games"))
-  (spit (string games-dir "/Pragmata/.gamenative") `{"appId":42,"steamgriddbFetched":true,"releaseDate":1}`)
-  (spit (string games-dir "/Fuga - Melodies of Steel/.gamenative") `{"appId":43}`))
-
-(defn- hey-rooted
-  "Run `hey .retroid ARGS` against a fresh fake Retroid that lets me in as root."
-  [& args]
-  (hey/with-envvars ["HEY_STEAM_TEST_ROOT" "1"]
-    (hey-android* reset-rooted ;args)))
-
-(deftest android/root/push
-  (def [code out err lines] (hey-rooted "push" "rp6.lan" "Pragmata"))
-  (test code 0)
-  # No mkdir for a mailbox, and no chores left for my thumbs.
-  (test (verbs (remote-calls lines)) @["ssh rp6.lan" "ssh rp6.lan" "ssh rp6.lan" "rsync -rltDP" "ssh rp6.lan" "rsync -rtDzP"])
-  (def saves (last (rsyncs lines)))
-  (test (string/has-suffix? (string " rp6.lan:" container-user) saves) true)
-  # GameNative's, not root's, or it couldn't save over them.
-  (test (truthy? (peg/find (quote (* " --chown=" :d+ ":" :d+ " ")) saves)) true)
-  (test (truthy? (index-of "-u" (words saves))) true)
-  (test (truthy? (index-of "--delete" (words saves))) false)
-  (test (has? "Import Files" err) false)
-  (test (os/stat (string mailbox "/Pragmata/Saved Games")) nil))
-
-(deftest android/root/push/never-launched
-  (def [code out err lines] (hey-rooted "push" "rp6.lan" "Fuga: Melodies of Steel"))
-  (test code 0)
-  # The game goes; the saves wait for a container to go into.
-  (test (length (rsyncs lines)) 1)
-  (test (has? "Launch it once in GameNative" err) true)
-  (test (has? "Import Files" err) false))
-
-(deftest android/root/pull
-  (def [code out _ lines] (hey-rooted "pull" "rp6.lan" "Pragmata" "--direct"))
-  (test code 0)
-  (def fetch (last (rsyncs lines)))
-  (test (has? (string " rp6.lan:" container-user " ") fetch) true)
-  (test (has? "Download/GameNative" fetch) false)
-  # Scanned but never launched: nothing to pull, and no falling back on an
-  # export that's older than whatever the container will hold.
-  (def [code _ err lines] (hey-rooted "pull" "rp6.lan" "Fuga: Melodies of Steel" "--direct"))
+(deftest android/rm/leftovers
+  # A live game's container is nobody's leftovers, whatever folder it remembers.
+  (def [code _ _ _]
+    (hey-android* (fn [] (reset-android)
+                    (spit (string container "/.container") `{"drives":"A:\/storage\/1234-5678\/CustomGames\/Pragmata Demo"}`))
+                  "rm" "rp6.lan" "Pragmata Demo" "--saves"))
   (test code 127)
-  (test (has? "Launch it once in GameNative" err) true)
-  (test (rsyncs lines) @[]))
-
-(deftest android/root/rm
-  (def [code out err _] (hey-rooted "rm" "rp6.lan" "Pragmata"))
-  (test code 0)
-  (test (os/stat (string games-dir "/Pragmata")) nil)
   (test (os/stat container :mode) :directory)
-  (test (has? "container (and saves) are still at" err) true)
-  (test (has? "remove both in its UI" err) false)
-  (def [code _ err _] (hey-rooted "rm" "rp6.lan" "Pragmata" "--saves"))
+  # The folder gone, the saves kept: the name still means something, but only with --saves.
+  (hey-android "rm" "rp6.lan" "Pragmata")
+  (def again |(hey-android* (fn [] (spit log "")) "rm" "rp6.lan" ;$&))
+  (def [code _ err lines] (again "pragmata"))
+  (test code 127)
+  (test (has? "Pragmata is gone from rp6.lan already, all but its saves; --saves deletes those" err) true)
+  (test (os/stat container :mode) :directory)
+  (def [code out _ _] (again "pragmata" "--saves"))
   (test code 0)
+  (test (has? "Pragmata's saves ✗ rp6.lan" out) true)
   (test (os/stat container) nil)
-  (test (os/stat containers :mode) :directory)
-  (test (has? "--saves deletes them" err) false)
-  # Dry-run: reads only.
-  (def [code _ _ _] (hey-rooted "rm" "-!" "rp6.lan" "Pragmata" "--saves"))
-  (test code 0)
-  (test (os/stat container :mode) :directory))
+  # Nobody else's went with them.
+  (test (os/stat (container-of 44) :mode) :directory)
+  (test (os/stat (container-of 45) :mode) :directory)
+  # And now it's nobody at all.
+  (test (first (again "pragmata" "--saves")) 127))
 
 ## Each front-end to its own kind of host
 
@@ -1202,3 +1178,30 @@
     (test code 127)
     (test (has? "deck.lan isn't an Android; `hey .steamos` is for what runs Steam" err) true)
     (test (length (remote-calls lines)) 1)))
+
+## The connection
+
+(defn- handshakes []
+  (filter |(not (empty? $0)) (string/split "\n" (string (slurp (string log ".ssh"))))))
+
+(deftest ssh/one-handshake-per-run
+  (def [code _ _ lines] (hey-android "push" "rp6.lan" "Pragmata"))
+  (test code 0)
+  # Four commands and two rsyncs, down the one connection the first of them opened.
+  (test (length (remote-calls lines)) 6)
+  (def [first-up game saves] (handshakes))
+  (test first-up "ssh rp6.lan ControlMaster ControlPath ControlPersist ConnectTimeout")
+  (test (string/has-prefix? "rsync ssh -o ControlMaster=auto -o ControlPath=" game) true)
+  (test (= game saves) true)
+  (test (length (handshakes)) 3))
+
+(deftest ssh/unreachable-says-why
+  (def [code _ err lines]
+    (hey/with-envvars ["HEY_STEAM_TEST_UNREACHABLE" "rp6.lan"]
+      (hey-android "push" "rp6.lan" "Fuga: Melodies of Steel")))
+  (test code 127)
+  # ssh's own words, not "Couldn't list /storage" or whatever else came first.
+  (test (has? "Can't reach rp6.lan over ssh: ssh: connect to host rp6.lan port 22: Connection timed out" err) true)
+  # Three tries, and nothing sent to a host that never answered.
+  (test (length (handshakes)) 3)
+  (test (remote-calls lines) @[]))

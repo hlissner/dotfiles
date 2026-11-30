@@ -41,7 +41,7 @@
   # One trip for every prefix, not one per shortcut. The trailing : because
   # the last test failing isn't ssh failing, which is what I'm asking about.
   (def out @"")
-  (unless ($? ssh ,host
+  (unless ($? ssh ,;(ssh-to host)
               ,(string "for a in " (string/join (map |(string ($0 :appid)) shortcuts) " ")
                        "; do test -d " steamos/remote-steam-dir "/steamapps/compatdata/$a/pfx && echo $a; done; :")
               > ,out > [stderr :null])

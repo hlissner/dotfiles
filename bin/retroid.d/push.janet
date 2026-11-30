@@ -6,20 +6,18 @@
 #
 # DESCRIPTION:
 #   Installs a game from RomM (see `hey .steamos ls romm` to list them) to an
-#   Android HOST running GameNative, with sshd running (my Retroids; a Steam
-#   machine is `hey .steamos push`'s). The game must be stored as a zip or 7z
-#   file (iso's are refused), which is extracted locally in ~/.cache/hey/romm/
-#   before it is pushed over ssh. If my NAS is hooked up at /media/nas, then
-#   game archives are copied from there instead of downloaded from the romm
-#   server.
+#   Android HOST running GameNative that ssh gets me into as root (my Retroids,
+#   once `hey .retroid sync`'s sshd is up; a Steam machine is `hey .steamos
+#   push`'s). The game must be stored as a zip or 7z file (iso's are
+#   refused), which is extracted locally in ~/.cache/hey/romm/ before it is
+#   pushed over ssh. If my NAS is hooked up at /media/nas, then game archives
+#   are copied from there instead of downloaded from the romm server.
 #
 #   Games are deployed to GameNative/CustomGames/GAME on HOST's SD card, a
 #   folder GameNative scans on its own (open its library once), and the saves
 #   -- the user dir, as a tree -- straight into the game's Wine container,
-#   which takes being root there (the sshd `hey .retroid sync` sets up) and the
-#   game having been launched once. Not root, they go to
-#   Download/GameNative/GAME/ instead, the folder its Import Files menu and its
-#   in-container file manager (D:) read from.
+#   which takes the game having been launched once: until then there's no
+#   container, and the saves wait for the next push.
 #
 #   The saves are my prefix's if the game has a steam shortcut on this system,
 #   and RomM's newest otherwise.
@@ -71,21 +69,16 @@
     (cond
       (nil? src) nil
 
-      # As root, straight into its container. Root's files would be root's,
-      # which GameNative couldn't write to, hence --chown.
+      # Root's files would be root's, which GameNative couldn't write to,
+      # hence --chown. No -l: Wine's aliases are its own to make.
       (box :user)
       (steamos/rsync-saves :send name host src (string host ":" (box :user))
                            :force? force? :links? false :chown (box :owner))
 
-      (box :root)
-      (echo :warn (retroid/launch-hint name))
+      (dryrun?)
+      (printf "saves: %s to %s's container on %s, once it has one" (path/abbrev src) name host)
 
-      (let [remote (retroid/mailbox-dir folder)]
-        # mkdir over ssh, not --mkpath: the Retroid's rsync 3.5 balks at a
-        # symlinked parent. No -l: Android's shared storage can't hold symlinks.
-        (steamos/remote-mkdir host remote)
-        (steamos/rsync-saves :send name host src (string host ":" remote) :force? force? :links? false)
-        (echo :warn (retroid/import-hint folder)))))
+      (echo :warn (retroid/launch-hint name))))
   (echo :check (fmt "%s → %s" name host)))
 
 (defmain [_ host & games &opts
@@ -97,7 +90,7 @@
   (def [targets roms] (steamos/push-targets games :local? direct? :exe exe))
   # Only now, every name having checked out. A dry run never talks to HOST,
   # so it's taken on faith, and its card is anyone's guess.
-  (unless (dryrun?) (retroid/android! host))
+  (unless (dryrun?) (retroid/root! host))
   (def entries
     (if (or direct? no-saves?) {} (steamos/romm-entries (map |($0 :name) targets) :roms roms)))
   (def games-dir (if (dryrun?) (string "$SDCARD/" retroid/games-subdir) (retroid/games-dir host)))

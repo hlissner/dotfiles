@@ -1,3 +1,5 @@
 #!/usr/bin/env zsh
 # Stand-in for rsync, for test/hey/steam.janet. Says what it was asked.
 print -r -- "rsync $*" >> $HEY_STEAM_TEST_LOG
+# And over what: the lib's shared connection, or it shakes hands by itself.
+print -r -- "rsync ${RSYNC_RSH-}" >> $HEY_STEAM_TEST_LOG.ssh

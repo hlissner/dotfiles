@@ -455,7 +455,7 @@ print(json.dumps(result.get("result", {}).get("value")))
 
 (defn remote-home [host]
   (def out @"")
-  (unless ($? ssh ,host `printf %s "$HOME"` > ,out > [stderr :null])
+  (unless ($? ssh ,;(ssh-to host) `printf %s "$HOME"` > ,out)
     (abort "Can't reach %s over ssh" host))
   (string out))
 
@@ -470,19 +470,19 @@ print(json.dumps(result.get("result", {}).get("value")))
     :steam))
 
 (defn remote-mkdir [host path]
-  (unless (do? $? ssh ,host ,(string "mkdir -p " (shell-quote path)))
+  (unless (do? $? ssh ,;(ssh-to host) ,(string "mkdir -p " (shell-quote path)))
     (abort "Couldn't create %s on %s" path host)))
 
 (defn remote-rm
   "Delete PATH on HOST, and all under it. WHAT is what to call it if that fails."
   [host path &opt what]
-  (unless (do? $? ssh ,host ,(string "rm -rf " (shell-quote path)))
+  (unless (do? $? ssh ,;(ssh-to host) ,(string "rm -rf " (shell-quote path)))
     (abort "Couldn't delete %s on %s" (or what path) host)))
 
 (defn remote-shortcuts [host &opt uid]
   (default uid (user-id (steam-dir)))
   (def out @"")
-  (unless ($? ssh ,host ,(string "cat " (shell-quote (shortcuts-file remote-steam-dir uid)))
+  (unless ($? ssh ,;(ssh-to host) ,(string "cat " (shell-quote (shortcuts-file remote-steam-dir uid)))
               > ,out > [stderr :null])
     (abort "No shortcuts.vdf for account %s on %s" uid host))
   (shortcuts out))
@@ -490,14 +490,14 @@ print(json.dumps(result.get("result", {}).get("value")))
 (defn remote-has-prefix?
   "Whether APPID's Proton prefix exists on HOST."
   [host appid]
-  ($? ssh ,host ,(string "test -d " (shell-quote (prefix-dir remote-steam-dir appid)))))
+  ($? ssh ,;(ssh-to host) ,(string "test -d " (shell-quote (prefix-dir remote-steam-dir appid)))))
 
 (defn ensure-debugging
   ``Make sure Steam on HOST was started with its debugger on.``
   [host]
   (def marker ".steam/steam/.cef-enable-remote-debugging")
   (def out @"")
-  (unless ($? ssh ,host ,(string "test -e " marker " || { touch " marker " && echo new; }") > ,out)
+  (unless ($? ssh ,;(ssh-to host) ,(string "test -e " marker " || { touch " marker " && echo new; }") > ,out)
     (abort "Couldn't check for Steam's debugger marker on %s" host))
   (when (string/find "new" out)
     (abort (string "Enabled Steam's CEF debugger on %s. Restart Steam there (`steam -shutdown`, "
@@ -509,7 +509,7 @@ print(json.dumps(result.get("result", {}).get("value")))
   [host js]
   (def out @"")
   (def err @"")
-  (unless ($? ssh ,host ,(string "python3 -I -c " (shell-quote cdp-py))
+  (unless ($? ssh ,;(ssh-to host) ,(string "python3 -I -c " (shell-quote cdp-py))
               < ,(buffer js) > ,out > [stderr err])
     (abort "Steam on %s: %s" host (string/trim (string err))))
   (json/decode (string out) :keywords true))
@@ -687,7 +687,7 @@ reply("skip", "side-newer", files=n, hash=digest, mtime=newest, server_mtime=smt
   (def err @"")
   (def in (buffer (json/encode request)))
   (unless (if host
-            ($? ssh ,host ,(string "python3 -I -c " (shell-quote sync-py)) < ,in > ,out > [stderr err])
+            ($? ssh ,;(ssh-to host) ,(string "python3 -I -c " (shell-quote sync-py)) < ,in > ,out > [stderr err])
             ($? python3 -I -c ,sync-py < ,in > ,out > [stderr err]))
     (abort "Saves %s: %s" (if host (string "on " host) "here") (string/trim (string err))))
   (json/decode (string out) true true))

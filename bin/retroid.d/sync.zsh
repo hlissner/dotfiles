@@ -11,7 +11,7 @@
 #   Retroid's firmware will run a script as root for the asking (SELinux being
 #   permissive on top). CARD, the root of a mounted SD card, is how a handheld
 #   with nothing on it becomes one (see SETUP). Everything here, and
-#   `hey .steamos` and `hey .retroid drive`, goes through that sshd.
+#   the rest of `hey .retroid` goes through that sshd.
 #
 #   Safe to re-run: every step looks at the device first and only acts on what
 #   differs, so a second run changes nothing and says so by saying nothing in
@@ -22,7 +22,7 @@
 #   1. Puts hey/root-sshd.sh on it, which starts an sshd on port 22 that takes
 #      my key and nothing else, and the sshd itself, since Android has none.
 #
-#      The sshd (and rsync, which `hey .steamos` wants) are Termux's builds,
+#      The sshd (and rsync, which `hey .retroid push` wants) are Termux's builds,
 #      taken from its package repo and unpacked under /data/local/hey. No
 #      Termux on the device, and no app store to get it from.
 #
@@ -90,8 +90,9 @@
 #
 #   Leaves a watcher behind that toggles airplane mode once its screen has been
 #   off for five minutes (and little-to-no Wi-Fi traffic). Turns it back off
-#   when the screen turns on. Use `hey .retroid wakelock --on HOST` to keep it
-#   awake.
+#   when the screen turns on. An ssh session keeps the thing awake (and the
+#   watcher off) by itself, for as long as it lasts and 90 seconds after; use
+#   `hey .retroid wakelock --on HOST` to keep it awake with nobody logged in.
 #
 # ARGUMENTS:
 #   * HOST @hosts
@@ -423,8 +424,23 @@ SshdSessionPath $U/libexec/sshd-session
 SshdAuthPath $U/libexec/sshd-auth
 Subsystem sftp $U/libexec/sftp-server
 SetEnv PATH=$U/bin:/system/bin LD_LIBRARY_PATH=$U/lib HOME=$D TMPDIR=/data/local/tmp
+ForceCommand /system/bin/sh $D/awake.sh
 CONF
-chmod 600 $D/authorized_keys $D/sshd_config
+# What every session runs through: the thing dozes off between two commands
+# with its screen off, and the next handshake times out on a sleeping sshd. So
+# a wake lock for as long as the session's process lives, and a minute and a
+# half past it, to see a script through to its next command. One that expires
+# by itself, so a session that dies badly can't leave the thing up all night.
+# Its own sh, not a subshell: mksh's keeps the session's stdout open behind a
+# redirect, and ssh waits on that until the sleep is done.
+cat >$D/awake.sh <<'AWAKE'
+/system/bin/sh -c 'while kill -0 $0 2>/dev/null; do echo "hey-ssh 90000000000" >/sys/power/wake_lock; sleep 60; done' $$ </dev/null >/dev/null 2>&1 &
+case $SSH_ORIGINAL_COMMAND in
+  '') exec /system/bin/sh -l ;;
+  *) exec /system/bin/sh -c "$SSH_ORIGINAL_COMMAND" ;;
+esac
+AWAKE
+chmod 600 $D/authorized_keys $D/sshd_config $D/awake.sh
 # While I'm in here as root: OLED Ultra Black Mode (Settings > Handheld
 # Settings > Advanced). Its switch remembers being on, the panel doesn't, so
 # every boot comes up with it off again -- same node its switch writes.
@@ -458,10 +474,10 @@ while sleep 5; do
     continue
   fi
   [ -f $mine ] && continue
-  # `hey .retroid wakelock`'s lock: I'm in here over ssh with the screen off,
-  # and typing doesn't add up to a megabyte.
+  # `hey .retroid wakelock`'s lock, or an ssh session's own: I'm in here with
+  # the screen off, and typing doesn't add up to a megabyte.
   read locks </sys/power/wake_lock
-  case " $locks " in *" hey-wakelock "*) since=; continue ;; esac
+  case " $locks " in *" hey-wakelock "*|*" hey-ssh "*) since=; continue ;; esac
   # Not a count of naps: those stop with the clock they're counted on. This
   # one keeps time through suspend.
   read now _ </proc/uptime; now=${now%.*}
@@ -602,7 +618,8 @@ jq '.apps' $cache/pack.json >$stage/pack.json \
   || hey.abort "Couldn't read the pack; layout changed?"
 
 for host in $hosts; do
-  dev true 2>/dev/null || hey.abort \
+  # The uid, not the name: Termux's sshd lets anyone in as "root".
+  [[ $(dev 'id -u' 2>/dev/null) == 0 ]] || hey.abort \
     "No root sshd on $host. Run hey/root-sshd.sh off its SD card: Settings > Handheld" \
     "Settings > Advanced > Run script as root. A card without one gets it from" \
     "\`hey .retroid sync CARD\`."

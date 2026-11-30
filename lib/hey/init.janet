@@ -244,6 +244,32 @@
               (slice args 1)))
      (,;args)))
 
+(def- ssh-reached @{})
+
+(defn ssh-to
+  ``ssh's arguments for HOST, to splice in where a bare host would go: every
+  command after the first rides the one connection, kept under my runtime dir
+  until a minute past its last use, and rsync is told to do the same. A
+  handheld that nods off between two handshakes is how I learned a dozen of
+  them per script is a dozen chances to fail, each blamed on whatever the
+  command happened to be for. So the handshake happens here, thrice if it
+  must, and it's ssh that gets to say why not. Just HOST under dry-run.``
+  [host]
+  (if (dryrun?)
+    [host]
+    (let [dir (path :runtime "ssh")
+          opts ["-o" "ControlMaster=auto" "-o" (string "ControlPath=" dir "/%C") "-o" "ControlPersist=60"]
+          err @""]
+      (unless (ssh-reached host)
+        (sh/$? mkdir -p -m 700 ,dir)
+        (os/setenv "RSYNC_RSH" (string/join ["ssh" ;opts] " "))
+        (unless (some (fn [_] (buffer/clear err)
+                        (sh/$? ssh -n ,;opts -o ConnectTimeout=10 ,host true > [stderr err]))
+                      (range 3))
+          (abort "Can't reach %s over ssh: %s" host (string/trim err)))
+        (put ssh-reached host true))
+      [;opts host])))
+
 (defn- dispatch-1 [file rules & args]
   (let [idx (index-of "--" args -1)
         largs (slice args 0 idx)

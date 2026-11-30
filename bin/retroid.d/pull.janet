@@ -11,10 +11,9 @@
 #   `hey .retroid ls HOST` knows the latter. Will do nothing if RomM's or my
 #   saves are newer than HOST's (use --force to override).
 #
-#   The saves come straight out of the game's Wine container, if ssh gets me in
-#   as root (the sshd `hey .retroid sync` sets up). If it doesn't they're
-#   whatever is in Download/GameNative/GAME/: use GameNative's Export Files
-#   interface before running this command.
+#   The saves come straight out of the game's Wine container, which takes ssh
+#   getting me in as root (the sshd `hey .retroid sync` sets up) and the game
+#   having been launched there once.
 #
 # OPTIONS:
 #   --force
@@ -32,9 +31,9 @@
 (import hey/retroid)
 
 (defn- pull-game
-  ``HOST's export of NAME (GAMES is HOST's list) up to RomM, then down into my
+  ``HOST's saves for NAME (GAMES is HOST's list) up to RomM, then down into my
   prefix when I have one. A shortcut here is optional; without one the name
-  is the folder's. --direct is the export straight into my prefix.``
+  is the folder's. --direct is HOST's saves straight into my prefix.``
   [host name games force? direct?]
   (def mine (steamos/shortcut-here name))
   (def theirs
@@ -43,13 +42,9 @@
         (abort "No game called %q on %s; `hey .retroid ls %s` knows the names" name host host)))
   (def title (if mine (mine :name) (theirs :name)))
   (def local (when mine (steamos/prefix-here mine)))
-  # As root, out of its container; otherwise whatever I exported by hand.
   (def box (retroid/container host (theirs :dir)))
-  (cond
-    (box :user) nil
-    (box :root) (abort "%s" (retroid/launch-hint title))
-    (not (theirs :mbx)) (abort "%s has no export on %s. %s" title host (retroid/export-hint (theirs :name))))
-  (def src (string host ":" (or (box :user) (retroid/mailbox-dir (theirs :name)))))
+  (unless (box :user) (abort "%s" (retroid/launch-hint title)))
+  (def src (string host ":" (box :user)))
   (defn fetch [dest force?]
     (steamos/rsync-saves :fetch title host src dest :force? force?))
   (if direct?
@@ -71,7 +66,7 @@
 
 (defmain [_ host & games &opts force? [--force] direct? [--direct]]
   (when (or (nil? host) (empty? games)) (usage))
-  (retroid/android! host)
+  (retroid/root! host)
   (def remotes (retroid/games host))
   (each game games
     (pull-game host game remotes force? direct?)))

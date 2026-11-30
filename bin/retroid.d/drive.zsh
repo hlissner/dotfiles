@@ -12,19 +12,18 @@
 #   the device lands in mine. Alt is scrcpy's own modifier: Alt+H home, Alt+B
 #   back, Alt+S app switcher, Alt+O screen off, Alt+F fullscreen.
 #
-#   A HOST I can ssh into as root (my Retroids, once `hey .retroid sync`'s
-#   sshd is up) needs nothing done on it: I put my adb key on it, have adbd
-#   listen on the network for as long as the window is open, and put its USB
-#   debugging switch back how I found it afterwards, and take my key back.
-#   Nothing to pair, and so nothing to unpair.
+#   A HOST is one I can ssh into as root (my Retroids, once `hey .retroid
+#   sync`'s sshd is up), and it's an error if I can't. It needs nothing done on
+#   it: I put my adb key on it, have adbd listen on the network for as long as
+#   the window is open, and put its USB debugging switch back how I found it
+#   afterwards, and take my key back. Nothing to pair, and so nothing to
+#   unpair.
 #
-#   Any other device needs Wireless debugging on (Settings > Developer
-#   options), and the rest of this is about those.
-#
-#   Wireless debugging picks a new port every time it's switched on, so PORT
-#   is best left out: the device announces it over mDNS and I take it from
-#   there, asking only if nothing answers. With no HOST either, the one device
-#   on the network announcing itself is the one I use.
+#   Any other device is reached without ssh, needs Wireless debugging on
+#   (Settings > Developer options), and the rest of this is about those: no
+#   HOST at all, for the one device on the network announcing itself over
+#   mDNS, or HOST:PORT, the one under "IP address & Port" there. It picks a
+#   new port every time it's switched on.
 #
 #   A computer the device hasn't met has to be paired once. When the connection
 #   is refused this asks for the code from "Pair device with pairing code" (and
@@ -114,7 +113,10 @@ trap 'exit 143' TERM
 # that never got to clean up doesn't teach the next one that "on" is normal.
 state=/data/local/tmp/hey-adbdrive
 serial= was=
-if [[ $host && ! $port && $(root 'id -u' 2>/dev/null) == 0 ]]; then
+if [[ $host && ! $port ]]; then
+  [[ $(root 'id -u' 2>/dev/null) == 0 ]] || hey.abort \
+    "Can't ssh into $host as root. \`hey .retroid sync\` sees to that; for Wireless" \
+    "debugging instead, leave HOST out or give it as HOST:PORT."
   # The key Wireless debugging's pairing would have put there, and the port
   # `adb tcpip` would have set, without a cable or a dialog between us.
   key=$(<$android/adbkey.pub) || hey.abort "adb has no key of its own yet?"
@@ -140,18 +142,13 @@ elif [[ $reset ]]; then
 elif [[ $port ]]; then
   serial=$addr:$port
 else
-  [[ $host ]] && hey.warn "Can't ssh into $host as root, so it's Wireless debugging or nothing."
-  local -a devices=( $(announced connect $addr) )
+  local -a devices=( $(announced connect) )
   if (( $#devices == 1 )); then
     serial=$devices[1]
   elif (( $#devices > 1 )); then
-    hey.abort "More than one device is announcing itself; name one: ${(j:, :)devices%:*}"
-  elif [[ ! $host ]]; then
-    hey.abort "No device is announcing itself. Is Wireless debugging on? Failing that, pass HOST[:PORT]."
+    hey.abort "More than one device is announcing itself; name one as HOST:PORT: ${(j:, :)devices}"
   else
-    hey.warn "$host isn't announcing itself over mDNS."
-    hey.ask port "Port, under \"IP address & Port\" in Wireless debugging (empty for 5555)"
-    serial=$addr:${port:-5555}
+    hey.abort "No device is announcing itself. Is Wireless debugging on? Failing that, pass HOST:PORT."
   fi
 fi
 

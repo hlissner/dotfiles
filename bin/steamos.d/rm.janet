@@ -33,7 +33,7 @@
   (if (dryrun?)
     (printf "steam: RemoveShortcut %d (%s)" appid name)
     (steamos/cdp-eval host (steamos/remove-js appid)))
-  (unless (do? $? ssh ,host ,(string "rm -f " (string/join (steamos/art-globs steamos/remote-steam-dir uid appid) " ")))
+  (unless (do? $? ssh ,;(ssh-to host) ,(string "rm -f " (string/join (steamos/art-globs steamos/remote-steam-dir uid appid) " ")))
     (abort "Couldn't delete %s's art on %s" name host))
   (def prefix (path/join steamos/remote-steam-dir "steamapps/compatdata" (string appid)))
   (if saves?
