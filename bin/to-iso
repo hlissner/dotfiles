@@ -4,6 +4,7 @@
 # SYNOPSIS:
 #   to-iso [-f] [-V LABEL] ISO PATH...
 #   to-iso [-f] ISO PKG [RAP]
+#   to-iso [-f] ISO DISCDIR
 #
 # DESCRIPTION:
 #   A directory's contents land at the top level of the iso, so several
@@ -14,6 +15,9 @@
 #   (which RPCS3 boots without installing), including the rap file. RAP defaults
 #   to the one named for the pkg's content ID, or the only one beside it. Won't
 #   work for all PS3 pkg files so test it before deleting the original!
+#
+#   A lone directory with a PS3_DISC.SFB in it is a dumped PS3 disc, and gets
+#   the same kind of image, minus all the decrypting (it has been already).
 #
 # OPTIONS:
 #   -f
@@ -37,17 +41,44 @@ local iso=$1; shift
 
 magic() { REPLY=; sysread -s 4 REPLY < $1 || : }
 
+local disc=
+[[ -f $1/PS3_DISC.SFB && -f $1/PS3_GAME/PARAM.SFO ]] && disc=${1:a}
 [[ -f $1 ]] && magic $1
-if [[ $REPLY != $'\x7fPKG' ]]; then
+if [[ ! $disc && $REPLY != $'\x7fPKG' ]]; then
   hey.do -! xorriso -as mkisofs -quiet -graft-points \
     -J -R -iso-level 3 -V "${label[2]:-${iso:t:r}}" -o "$iso" "$@"
   hey.echo "$iso <- $*"
   return
 fi
 
-(( $# <= 2 )) || hey.abort "Usage: to-iso [-f] ISO PKG [RAP]"
-local pkg=${1:a} rap=${2-} cid id f out partial tmp
+local partial tmp
 iso=${iso:a}
+[[ -d ${TMPDIR:-/tmp} ]] || unset TMPDIR
+tmp=$(mktemp -d)
+trap 'rm -rf -- $tmp $partial' EXIT
+
+# Everything below is chatty and prompts when it shouldn't. RPCS3 also fails an
+# assertion on its way out of a job well done, so I judge it by what it left
+# behind instead.
+quiet() { "$@" &> $tmp/log < /dev/null }
+fail() { tail -n20 $tmp/log >&2; hey.abort "$@" }
+
+# A plain iso of a PS3 disc lacks the two sectors that say it is one.
+ps3iso() {
+  partial=$iso
+  quiet hey.do -! -p ps3iso-utils makeps3iso $1 $iso || fail "makeps3iso failed"
+  partial=
+  hey.echo "$iso <- $2"
+}
+
+if [[ $disc ]]; then
+  (( $# == 1 )) || hey.abort "A PS3 disc doesn't share its iso: ${@:2}"
+  ps3iso $disc $1
+  return
+fi
+
+(( $# <= 2 )) || hey.abort "Usage: to-iso [-f] ISO PKG [RAP]"
+local pkg=${1:a} rap=${2-} cid id f out
 sysread -s 36 cid < <(tail -c +49 -- $pkg) || :
 id=$cid[8,16]
 [[ $id == [A-Z][A-Z][A-Z][A-Z][0-9][0-9][0-9][0-9][0-9] ]] || hey.abort "Not a PSN pkg: $pkg"
@@ -60,24 +91,16 @@ fi
 [[ ! $rap || -f $rap ]] || hey.abort "Not a file: $rap"
 
 # The pkg unpacks into $TMPDIR, which is RAM more often than not.
-[[ -d ${TMPDIR:-/tmp} ]] || unset TMPDIR
-tmp=$(mktemp -d)
-trap 'rm -rf -- $tmp $partial' EXIT
 (( $(df --output=avail -B1 $tmp | tail -n1) > $(stat -Lc %s $pkg) )) \
   || hey.abort "Not enough room in $tmp for $pkg"
-
-# Everything below is chatty and prompts when it shouldn't. RPCS3 also fails an
-# assertion on its way out of a job well done, so I judge it by what it left
-# behind instead.
-quiet() { "$@" &> $tmp/log < /dev/null }
-fail() { tail -n20 $tmp/log >&2; hey.abort "$@" }
 
 # RPCS3 is the only thing that both unpacks PS3 pkgs and decrypts what's in
 # them, but only into its own dev_hdd0, so give it an isolated home.
 hey.requires rpcs3
 local -a rpcs3=( env HOME=$tmp XDG_CONFIG_HOME=$tmp/.config XDG_CACHE_HOME=$tmp/.cache
                  rpcs3 --allow-any-location )
-local hdd=$tmp/.config/rpcs3/dev_hdd0 disc=$tmp/disc
+local hdd=$tmp/.config/rpcs3/dev_hdd0
+disc=$tmp/disc
 local game=$disc/PS3_GAME
 
 hey.echo "Unpacking $id"
@@ -135,7 +158,4 @@ f=$game/USRDIR/EBOOT.BIN
 quiet hey.do -! -p "(callPackage <dotfiles/packages/fself.nix> {})" fself $f $f.self || fail "fself failed"
 mv -- $f.self $f
 
-partial=$iso
-quiet hey.do -! -p ps3iso-utils makeps3iso $disc $iso || fail "makeps3iso failed"
-partial=
-hey.echo "$iso <- $pkg"
+ps3iso $disc $pkg
