@@ -7,5 +7,9 @@
 /* Hide useless header in the sidebar */
 #sidebar-panel-header, .sidebar-panel-heading { display: none !important; }
 
+/* The theme's tab_selected color vanishes into the tab bar under most pywal
+ * palettes, so tint the active tab with its own text color instead. */
+:root { --tab-background-color-selected: color-mix(in srgb, currentColor 25%, transparent) !important; }
+
 /* Hide the close tab buttons. it's too easy to fat finger these on vertical tabs. */
 .tab-close-button { display: none !important; }
