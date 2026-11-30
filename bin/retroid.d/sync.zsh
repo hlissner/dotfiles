@@ -105,6 +105,7 @@ retroarch=com.retroarch.aarch64
 duckstation=com.github.stenzek.duckstation
 argosy=com.nendo.argosy
 moonlight=com.limelight
+duotune=com.duotune
 data=/data/media/0/Android/data  # /sdcard's, minus the FUSE that won't chown
 
 # package|where|Obtainium entry|APK filter|prereleases
@@ -147,6 +148,9 @@ local -a apps=(
   'io.github.kyannon.gbads|*Duo*|kyannon/gba-ds'
   'com.khumam.gbaduo|*Duo*|khumam/gba-duo'
   'org.ppsspp.ppssppduo|*Duo*|mkaflowski/PPSSPP-Duo'
+  # Not an emulator: gives each of the Duo's panels its own white point, since
+  # no two of them left the factory agreeing on one.
+  "$duotune|*Duo*|NouraWhyNot/DuoTune||pre"
   # udon's Sunshine on the other end. The root build wants a su I don't have.
   "$moonlight|*||nonRoot"
 )
@@ -754,7 +758,7 @@ for host in $hosts; do
   local -a pickers=()
   for spec in $mine; do
     fields $spec
-    [[ $pkg == ($obtainium|$argosy|$retroarch|$moonlight|app.gamenative) ]] && continue
+    [[ $pkg == ($obtainium|$argosy|$retroarch|$moonlight|$duotune|app.gamenative) ]] && continue
     (( $+entries[$spec] )) && pickers+=( "$(jq -r .name <<<$entries[$spec])" )
   done
   hey.echo "Left for you, on the device"
