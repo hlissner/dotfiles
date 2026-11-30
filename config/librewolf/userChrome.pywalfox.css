@@ -18,16 +18,15 @@ menupopup, menuseparator, button {
 }
 
 /* Override the default appearance of buttons to match the pywalfox theme */
-button, menuseparator {
+button {
   background-color: var(--pywalfox-darker-background) !important;
 }
 
 /* Background color on hover in right-click context menus */
-menu[_moz-menuactive="true"], menuitem[_moz-menuactive="true"] {
+menu[_moz-menuactive], menuitem[_moz-menuactive] {
   -moz-appearance: none !important;
   background-color: var(--pywalfox-background) !important;
   color: var(--pywalfox-text-focus) !important;
-  padding: 4px 4px !important;
 }
 
 /* Elements where we set appearance to none, we need to set padding manually */
@@ -35,10 +34,12 @@ button {
   padding: var(--pywalfox-padding) !important;
 }
 
-/* Fix background color of elements that can not be targeted via the Theme API */
+/* Fix background color of elements that can not be targeted via the Theme API.
+   The popup is painted on ::part(content), inset by its shadow margin; a
+   background on the host itself fills that margin with a square box. */
 menupopup {
-  background: var(--pywalfox-background-light) !important;
-  color: var(--pywalfox-text) !important;
+  --panel-background-color: var(--pywalfox-background-light) !important;
+  --panel-text-color: var(--pywalfox-text) !important;
 }
 
 /* Apply bold text to elements */
@@ -55,11 +56,6 @@ panelview, .tabbrowser-tab, #sidebar-header,
 /* Hide unnecessary borders */
 .sidebar-splitter {
   border: 0px !important;
-}
-
-/* Change the background color of the resize splitter on the right side of the sidebar */
-.sidebar-splitter {
-  background-color: transparent !important;
 }
 
 /* Smaller font size in panel dropdown menus */
