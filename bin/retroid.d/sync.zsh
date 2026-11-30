@@ -107,7 +107,7 @@ argosy=com.nendo.argosy
 moonlight=com.limelight
 data=/data/media/0/Android/data  # /sdcard's, minus the FUSE that won't chown
 
-# package|where|Obtainium entry|APK filter
+# package|where|Obtainium entry|APK filter|prereleases
 #
 # Where: a pattern for the model (ro.product.model) it belongs on.
 # Entry: nothing if the pack (or its src/applications.json, which has the
@@ -116,13 +116,16 @@ data=/data/media/0/Android/data  # /sdcard's, minus the FUSE that won't chown
 # Filter: a regex over the release's APK names, for when there's more than
 #   one to an architecture. A leading ! inverts it. Obtainium gets it too:
 #   with two APKs to choose from it stops to ask, every update.
+# Prereleases: anything at all, to have those count: for what I'd rather run
+#   ahead of its releases, and for a project that has yet to make one.
+#   Obtainium gets that too, or it'd put the stable one back.
 #
 # The same package twice is fine so long as no model matches both.
 local -a apps=(
   # First, or there'd be no installer to name for the rest.
   "$obtainium|*|ImranR98/Obtainium|arm64-v8a-release"
-  "$argosy|*"
-  'app.gamenative|*||!legacy'
+  "$argosy|*|||pre"
+  'app.gamenative|*||!legacy|pre'
   # The pack tracks it under a made-up id, which Obtainium would never match
   # to what I install.
   "$retroarch|*|487343354"
@@ -158,10 +161,10 @@ function dev {  # COMMAND
   root "$@" </dev/null
 }
 
-function entry-for {  # PACKAGE [ENTRY] [FILTER]
+function entry-for {  # PACKAGE [ENTRY] [FILTER] [PRERELEASES]
   # autoApkFilterByArch is Obtainium's default, but only where it gets to fill
   # the defaults in, and I'm not sure a link's import is such a place.
-  jq -ce --arg pkg $1 --arg ref "${2-}" --arg filter "${3-}" '
+  jq -ce --arg pkg $1 --arg ref "${2-}" --arg filter "${3-}" --arg pre "${4-}" '
     (if $ref | contains("/")
      then {url: "https://github.com/\($ref)", author: ($ref | split("/")[0]),
            name: ($ref | split("/")[1]), preferredApkIndex: 0,
@@ -176,6 +179,9 @@ function entry-for {  # PACKAGE [ENTRY] [FILTER]
             | .apkFilterRegEx = ($filter | ltrimstr("!"))
             | .invertAPKFilter = ($filter | startswith("!"))
             | tojson)
+      end
+    | if $pre == "" then . else
+        .additionalSettings |= (fromjson | .includePrereleases = true | tojson)
       end' $stage/catalog.json
 }
 
@@ -252,17 +258,17 @@ function scraped-apk {  # ENTRY
 }
 
 function fields {  # SPEC
-  # A row of the table, into the caller's $pkg, $where, $ref and $filter.
-  IFS='|' read -r pkg where ref filter <<<$1
+  # A row of the table, into the caller's $pkg, $where, $ref, $filter and $pre.
+  IFS='|' read -r pkg where ref filter pre <<<$1
 }
 
 # All keyed by the table's row, a package alone not being one.
 typeset -A entries apks urls
 function resolve {  # SPEC
   (( $+apks[$1] )) && return
-  local entry url file pkg where ref filter
+  local entry url file pkg where ref filter pre
   fields $1
-  entry=$(entry-for $pkg "$ref" "$filter") || { hey.error "$pkg: the pack has no such entry"; return 1 }
+  entry=$(entry-for $pkg "$ref" "$filter" "$pre") || { hey.error "$pkg: the pack has no such entry"; return 1 }
   if [[ $(jq -r .overrideSource <<<$entry) == GitHub ]]; then
     url=$(github-apk $entry)
   else
