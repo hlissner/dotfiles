@@ -79,10 +79,10 @@ while sleep 5; do
     continue
   fi
   [ -f $mine ] && continue
-  # `hey .retroid caffeine`'s lock: I'm in here over ssh with the screen off,
+  # `hey .retroid wakelock`'s lock: I'm in here over ssh with the screen off,
   # and typing doesn't add up to a megabyte.
   read locks </sys/power/wake_lock
-  case " $locks " in *" hey-caffeine "*) since=; continue ;; esac
+  case " $locks " in *" hey-wakelock "*) since=; continue ;; esac
   # Not a count of naps: those stop with the clock they're counted on. This
   # one keeps time through suspend.
   read now _ </proc/uptime; now=${now%.*}
