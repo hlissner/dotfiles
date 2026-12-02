@@ -114,8 +114,8 @@ in {
       # One rev per repo, so nix-pull moves every plugin from it together.
       communityPlugins = pkgs.fetchFromGitHub {
         owner = "noctalia-dev"; repo = "community-plugins";
-        rev = "3f6037a1ee9ce3a1028f66a94bf469d13276b7ec";
-        hash = "sha256-UXxQUp02YFqayCcYz8pr5OWPVuicDgGAGCxAasuz56g=";
+        rev = "998851f248e4a0ed11aff1ab25517a14d5bbd0c8";
+        hash = "sha256-TsCpQ/Vi+Y6tqY8ynQRt7zK6EGQcVvXqrFCR8oRnm3E=";
       };
       hardware = config.modules.profiles.hardware;
 

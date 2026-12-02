@@ -169,15 +169,6 @@ let cfg = config.modules.games.emulators;
         exec ${pkgs.xemu}/bin/xemu "$@"
       '';
 
-    # nixpkgs' AppImage wrap forgets libgpg-error, so it dies in ld.so.
-    vita3kPkg = pkgs.vita3k.override (o: {
-      appimageTools = o.appimageTools // {
-        wrapType2 = a: o.appimageTools.wrapType2 (a // {
-          extraPkgs = p: a.extraPkgs p ++ [ p.libgpg-error ];
-        });
-      };
-    });
-
     # Vita3K only runs what's installed in its ux0, by title ID, and ES-DE's
     # answer is a .psvita stub per game. My dumps are NoNpDrm zips whose first
     # dir *is* the title ID, so read it from there: run it if it's installed,
@@ -185,7 +176,7 @@ let cfg = config.modules.games.emulators;
     vita3k =
       let bios = cfg.systems.psvita.bios;
       in pkgs.writeShellScriptBin "vita3k" ''
-        v3k=${vita3kPkg}/bin/vita3k
+        v3k=${pkgs.vita3k}/bin/vita3k
         pref=${config.home.dataDir}/Vita3K/Vita3K
         # The update check has no flag and no GUI toggle, only this key, in a
         # file Vita3K rewrites on every launch. Because of course it does.
@@ -316,7 +307,7 @@ in {
       user.packages = [ esde ] ++ standalones
         ++ optional (cfg.systems ? psvita) (mkLauncherEntry "Vita3K" {
           description = "PlayStation Vita emulator";
-          icon = "${vita3kPkg}/share/icons/hicolor/128x128/apps/vita3k.png";
+          icon = "${pkgs.vita3k}/share/icons/hicolor/scalable/apps/org.vita3k.vita3k.svg";
           exec = "${vita3k}/bin/vita3k";
           categories = [ "Game" "Emulator" ];
         });
