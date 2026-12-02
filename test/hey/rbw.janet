@@ -1,5 +1,5 @@
 #!/usr/bin/env janet
-# Regression tests for lib/hey/rbw.janet and bin/hey.d/bw.janet.
+# Regression tests for lib/hey/rbw.janet.
 #
 # rbw is a shell script (rbw.d/bin/rbw) that writes down which runtime dir it
 # was run under -- which is to say, which agent it would've talked to. Whether
@@ -11,7 +11,6 @@
 (import hey)
 (import hey/rbw)
 
-(def- bin (hey/path :home "bin/hey"))
 (def- stubs (hey/path :test "hey/rbw.d/bin"))
 
 # The pid is in the name because judge runs the suites side by side.
@@ -72,16 +71,6 @@
   # compositor lives, and pinentry-rofi would have nowhere to draw.
   (test (= ((vault |nil) :display) (hey/path/xdg :runtime "wayland-9")) true)
   (test ((vault |nil :display "/run/wl-0") :display) "/run/wl-0"))
-
-(deftest bw/passthrough
-  (spit log "")
-  (def code
-    (hey/with-envvars ["XDG_BIN_HOME" stubs
-                       "HEY_TEST_RBW_LOG" log
-                       "HEY_TEST_RBW_EXIT" "3"]
-      (first (run ,bin bw get -f username foo > [stderr :null]))))
-  (test code 3)
-  (test (map last (calls)) @["get -f username foo" "stop-agent"]))
 
 
 ## The session-agent API. Same stub, now with lines to say.
