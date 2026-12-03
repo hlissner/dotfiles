@@ -159,6 +159,7 @@ local -a apps=(
   'org.dolphinemu.dolphinemu|*'
   'com.flycast.emulator|*'
   'org.ppsspp.ppsspp|*'
+  'com.joeysretro.joey64|*|JoeysRetroHandhelds/Joey64'
   # Vita3K Plus, a fork the pack hasn't heard of. Vita3K itself it has, and
   # goes on offering.
   'org.vita3kplus.emulator|*|nckstwrt/Vita3K-Plus'
