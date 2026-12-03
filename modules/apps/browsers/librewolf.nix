@@ -66,11 +66,21 @@ in {
 
       programs.firefox = {
         enable = true;
-        package = mkDefault (pkgs.librewolf.override {
+        package = mkDefault ((pkgs.librewolf.override {
           # Stop programs.firefox from writing ~/.mozilla
           hasMozSystemDirPatch = true;
           extraPolicies = cfg.policies // { ExtensionSettings = cfg.extensions; };
-        });
+        }).overrideAttrs (old: {
+          # HACK: Since 161, LibreWolf sandboxes its autoconfig, making the
+          #   ChromeUtils API inaccessible to us and ruining my
+          #   Noctalia+about:newtab integration. This sandbox only protects me
+          #   from malicious parties with direct access to librewolf's config
+          #   files, which I'm not concerned about, so I just disable it.
+          buildCommand = old.buildCommand + ''
+            echo 'pref("general.config.sandbox_enabled", false);' \
+              >> "$out/lib/librewolf/defaults/pref/autoconfig.js"
+          '';
+        }));
         autoConfig =
           let prefs = {
             # The xdg-desktop-portal doesn't propagate the correct clipboard to
