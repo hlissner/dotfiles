@@ -1,5 +1,5 @@
 #!/usr/bin/env zsh
-# Compress SRC into DEST.7z, or (-d) unpack one.
+# Compress SRC into a RomM-friendly DEST.7z, or (-d) unpack one.
 #
 # SYNOPSIS:
 #   to-7z DEST SRC...
@@ -18,4 +18,4 @@ if [[ $decompress ]]; then
 fi
 # Given no SRC, 7zz helps itself to the whole $PWD
 (( $# >= 2 )) || hey.abort "Usage: to-7z DEST SRC..."
-exec 7zz a -t7z -mx=9 -m0=lzma2 -md=1536m -mfb=273 -ms=on -mmt=on "$@"
+exec 7zz a -t7z -mx=9 -m0=lzma2 -md=256m -mfb=273 -ms=on -mmemuse=p25 -mmt=on -mf=BCJ "$@"
