@@ -40,6 +40,8 @@ alias nctl='sudo networkctl'
 alias bctl='bluetoothctl'
 
 alias nonet='systemd-run --user --property=PrivateNetwork=yes --same-dir --pty'
+alias noom='sudo systemd-run --uid=$USER --setenv=PATH="$PATH" --property=ManagedOOMPreference=omit --same-dir --pty --collect'
+alias memcap=hey.memcap  # memcap 30G|50% CMD...
 
 
 # External programs

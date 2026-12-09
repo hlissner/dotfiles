@@ -17,7 +17,7 @@
   (test (zsh $? hey.requires zsh bash sh) true)
   (test (zsh $? hey.requires zsh bash doesnotexist > [stderr :null]) false))
 
-# wm.d's noctalia and notify-send stand-ins, which log their argv.
+# wm.d's noctalia, notify-send and systemd-run stand-ins, which log their argv.
 (def- stubs (hey/path :test "hey/wm.d/bin"))
 (def- stub-log
   (let [dir (hey/path :runtime "test.d")]
@@ -54,6 +54,10 @@
   (test (hey/with-envvars ["PATH" bare "HEY_TEST_WM_LOG" stub-log]
           (zsh $? hey.notify info x > [stderr :null]))
         false))
+
+(deftest hey.memcap
+  (test (sent "hey.memcap" "50%" "chdman" "-i" "a b.iso")
+        "systemd-run --user --scope --quiet --collect -p MemoryMax=50% -p MemorySwapMax=0 -- chdman -i a b.iso"))
 
 (deftest hey.ask
   # -o asks once: a variable that's set is an answer, even one set to nothing.

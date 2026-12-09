@@ -4,7 +4,7 @@
 # 7z/zip of them) into a chd.
 #
 # SYNOPSIS:
-#   to-chd [--dvd] TARGET
+#   to-chd [--dvd] [--mem LIMIT] TARGET
 #   to-chd -d TARGET.chd
 #   to-chd --patch FILE [--patch FILE]... TARGET.chd...
 #
@@ -35,12 +35,15 @@
 #   --dvd
 #     Use chdman createdvd instead of createcd, for PSP/PS2+ isos. Implied by a
 #     cso/zso.
+#   --mem LIMIT
+#     Kill chdman if packing takes more memory than LIMIT: 30G, or a percentage
+#     of physical RAM. 50% by default.
 #
 # ARGUMENTS:
 #   * TARGET @files
 
 setopt err_exit pipe_fail extended_glob
-zparseopts -D -F -- -dvd=dvd d=decompress -patch+:=patch || exit 1
+zparseopts -D -F -- -dvd=dvd d=decompress -patch+:=patch -mem:=mem || exit 1
 local f=$1
 [[ -f $f ]] || hey.abort "Not a file: $f"
 
@@ -70,7 +73,12 @@ hex() { od -An -tx1 -N$1 -- "$2" | tr -d ' \n' }
 pack() {  # createcd|createdvd: $f -> $out
   [[ ! -e $out ]] || hey.abort "Exists: $out"
   partial=$out
-  chdman $1 -i "$f" -o "$out" && chdman verify -i "$out" || exit
+  # createdvd's default codecs include flac, which (as of 0.289) leaks ~5k for
+  # every 2k hunk it's shown: 50G for a 15G iso, and the kernel shot it. It
+  # never wins a hunk of non-audio anyway, so the chd comes out the same size.
+  local -a codecs
+  [[ $1 != createdvd ]] || codecs=( -c lzma,zlib,huff )
+  hey.memcap ${mem[2]:-50%} chdman $1 $codecs -i "$f" -o "$out" && chdman verify -i "$out" || exit
   partial=
   chdman info -i "$out" || exit
 }

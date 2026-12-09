@@ -1,0 +1,10 @@
+#!/usr/bin/env zsh
+# hey.memcap LIMIT COMMAND [ARGS...]
+#
+# Runs COMMAND in a scope of its own that the kernel kills (alone) the moment
+# it holds more than LIMIT: 30G, 512M, or 50% of physical RAM.
+
+# No swap for it either: swap is zram here, so anything that spills into it is
+# still eating the RAM I was trying to protect.
+systemd-run --user --scope --quiet --collect \
+  -p MemoryMax=$1 -p MemorySwapMax=0 -- "${@:2}"
