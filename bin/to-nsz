@@ -1,10 +1,11 @@
 #!/usr/bin/env cached-nix-shell
-#! nix-shell -i zsh -p nsz
+#! nix-shell -i zsh -p nsz python3
 # Compress Switch nsp and xci dumps into block-compressed nsz files.
 #
 # SYNOPSIS:
 #   to-nsz [-f] [-k DIR] FILE...
 #   to-nsz -d [-f] [-k DIR] FILE...
+#   to-nsz -m [-f] [-k DIR] FILE... LAST
 #
 # DESCRIPTION:
 #   Block-compressed, because that's the only kind an emulator can run without
@@ -22,9 +23,22 @@
 #   Everything is staged in a temp directory beside FILE, so an xci needs room
 #   for itself twice over.
 #
+#   With -m, every FILE (a base game, its update, its DLC) goes into a single
+#   nsz named after LAST, for the frontends that hand an emulator one file and
+#   so lose whatever was sitting beside it. LAST is merged in too if it exists;
+#   otherwise it only lends its name, unless that name ends in nsp or xci, which
+#   I take for a typo. Each FILE is compressed by itself and the results are
+#   stitched together afterwards, because nsz reads one ticket per container
+#   and can't decrypt a second title in the same file. For the same reason it
+#   can't verify or decompress the result: -d on a merged nsz fails. Order
+#   doesn't matter, beyond LAST naming the output.
+#
 # OPTIONS:
 #   -d
 #     Decompress instead: an nsz back to an nsp, an xcz back to an xci.
+#   -m, --merge
+#     Merge every FILE into one block-compressed nsz named after the last. An
+#     nsz is accepted here as well, and is recompressed to be sure it's block.
 #   -f
 #     Overwrite an existing output.
 #   -k DIR
@@ -34,8 +48,9 @@
 #   * FILE @files
 
 setopt err_exit pipe_fail extended_glob
-zparseopts -D -F -- d=decompress f=force k:=keydir || exit 1
-(( $# )) || hey.abort "Usage: to-nsz [-d] [-f] [-k DIR] FILE..."
+zparseopts -D -F -- d=decompress f=force k:=keydir m=merge -merge=merge || exit 1
+(( $# )) || hey.abort "Usage: to-nsz [-d] [-f] [-k DIR] FILE... | -m [-f] [-k DIR] FILE... LAST"
+[[ ! $merge || ! $decompress ]] || hey.abort "-m and -d don't go together"
 
 local -a keys=( ${keydir[2]:-~/.switch}/prod.keys(N) )
 [[ $keydir ]] || keys+=( ${XDG_DATA_HOME:-~/.local/share}/eden/keys/prod.keys(N) )
@@ -44,14 +59,101 @@ local -a keys=( ${keydir[2]:-~/.switch}/prod.keys(N) )
 # nix-shell's own TMPDIR may be long gone.
 [[ -d ${TMPDIR:-/tmp} ]] || unset TMPDIR
 # Not `out` or `name`: nix-shell exports both, and redeclaring one prints it.
-local f ext to stem nsp tmp home
+local f ext to stem tmp home
 home=$(mktemp -d)
 trap 'rm -rf -- $home $tmp' EXIT
 
 # nsz reads its keys from ~/.switch/prod.keys and nowhere else, and won't even
 # print --help without them. So it gets a home of its own.
 ln -s "${keys[1]:a:h}" "$home/.switch"
-local -a pad nsz=( env HOME=$home PYTHONWARNINGS=ignore nsz )
+local -a nsz=( env HOME=$home PYTHONWARNINGS=ignore nsz )
+
+# The `|| exit`s are for the EXIT trap, which err_exit skips when it's a
+# function that it bails out of.
+pack() {  # NSP|XCI DIR: leaves DIR/$stem.nsz, if nsz liked the look of it
+  local nsp=$1 stem=${1:t:r}
+  local -a pad
+  if [[ ${1:e} == xci ]]; then
+    $nsz -x --extractregex '.*/secure/[^/]*$' -o "$2" "$1" || exit
+    local -a ncas=( "$2/$stem"/secure/*(.N) )
+    (( $#ncas )) || hey.abort "Nothing in the secure partition of $1"
+    nsp=$2/$stem.nsp
+    $nsz -c "$nsp" $ncas || exit
+    rm -rf -- "$2/$stem" || exit
+    # nsz -c writes a header one byte too short for nsz -C to fit its own
+    # into. Only here, though: -F on a real nsp costs it a bit-identical
+    # trip back.
+    pad=( -F )
+  fi
+  # -p, or it complains about every file without a title id in its name.
+  $nsz -C -B -Q -p $pad -o "$2" "$nsp" || exit
+}
+
+if [[ $merge ]]; then
+  local last=${@[-1]} d part from n=0
+  local dest=${last%.(nsp|xci|nsz)}.nsz
+  local -a srcs=( "$@" ) parts
+  local -A seen
+  if [[ ! -e $last ]]; then
+    [[ ${last:e} != (nsp|xci) ]] || hey.abort "Not a file: $last"
+    srcs[-1]=()
+  fi
+  (( $#srcs > 1 )) || hey.abort "Nothing to merge: -m wants two files or more"
+  for f in $srcs; do
+    [[ -f $f ]] || hey.abort "Not a file: $f"
+    [[ ${f:e} == (nsp|xci|nsz) ]] || hey.abort "Not an nsp, xci or nsz: $f"
+  done
+  [[ ! -e $dest || $force ]] || hey.abort "Exists (use -f): $dest"
+  hey.echo "${(j:, :)srcs} -> $dest"
+  [[ ! ${HEYDRYRUN-} ]] || exit 0
+
+  tmp=$(mktemp -d -p "${dest:h}" .to-nsz.XXXXXX)
+  for f in $srcs; do
+    # A directory apiece: two of them may well share a name.
+    stem=${f:t:r} d=$tmp/$((++n)) from=$f
+    mkdir "$d"
+    if [[ $f == *.nsz ]]; then
+      $nsz -D -o "$d" "$f"
+      from=$d/$stem.nsp
+    fi
+    pack "$from" "$d"
+    [[ -f $d/$stem.nsz ]] || hey.abort "nsz produced nothing for $f"
+    rm -f -- "$d/$stem.nsp"
+    # -x leaves an ncz as it is, which is the point.
+    $nsz -x -o "$d" "$d/$stem.nsz"
+    rm -f -- "$d/$stem.nsz"
+    for part in "$d/$stem"/*(.N); do
+      if (( ! $+seen[${part:t}] )); then
+        seen[${part:t}]=$part parts+=( "$part" )
+      # An nca is named by its hash, so there's no need to read it twice to
+      # know it's the same one. Nothing else in there is.
+      elif [[ ${part:e} != nc[az] ]] && ! cmp -s -- "$part" "$seen[${part:t}]"; then
+        hey.error "Two different files named ${part:t}; keeping the first"
+      fi
+    done
+  done
+  # Not nsz -c: it leaves the last name in the header unterminated, and
+  # whether a reader runs off the end of it is down to the byte that follows.
+  python3 -I - "$tmp/merged.nsz" $parts <<'EOF'
+import os, shutil, struct, sys
+dest, parts = sys.argv[1], sys.argv[2:]
+names = [os.path.basename(p).encode() + b"\0" for p in parts]
+table = b"".join(names)
+table += b"\0" * (-(16 + 24 * len(parts) + len(table)) % 32)
+with open(dest, "wb") as o:
+    o.write(struct.pack("<4sIII", b"PFS0", len(parts), len(table), 0))
+    at = name = 0
+    for p, n in zip(parts, names):
+        o.write(struct.pack("<QQII", at, os.path.getsize(p), name, 0))
+        at, name = at + os.path.getsize(p), name + len(n)
+    o.write(table)
+    for p in parts:
+        with open(p, "rb") as f:
+            shutil.copyfileobj(f, o, 8 << 20)
+EOF
+  mv -f -- "$tmp/merged.nsz" "$dest"
+  exit 0
+fi
 
 for f in "$@"; do
   [[ -f $f ]] || hey.abort "Not a file: $f"
@@ -79,21 +181,7 @@ for f in "$@"; do
   if [[ $decompress ]]; then
     $nsz -D -o "$tmp" "$f"
   else
-    nsp=$f pad=()
-    if [[ $ext == xci ]]; then
-      $nsz -x --extractregex '.*/secure/[^/]*$' -o "$tmp" "$f"
-      local -a ncas=( "$tmp/$stem"/secure/*(.N) )
-      (( $#ncas )) || hey.abort "Nothing in the secure partition of $f"
-      nsp=$tmp/$stem.nsp
-      $nsz -c "$nsp" $ncas
-      rm -rf -- "$tmp/$stem"
-      # nsz -c writes a header one byte too short for nsz -C to fit its own
-      # into. Only here, though: -F on a real nsp costs it a bit-identical
-      # trip back.
-      pad=( -F )
-    fi
-    # -p, or it complains about every file without a title id in its name.
-    $nsz -C -B -Q -p $pad -o "$tmp" "$nsp"
+    pack "$f" "$tmp"
   fi
   # It exits 0 after skipping a file it didn't like the look of.
   [[ -f $tmp/$stem.$to ]] || hey.abort "nsz produced nothing for $f"
