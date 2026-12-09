@@ -4,9 +4,9 @@
 # 7z/zip of them) into a chd.
 #
 # SYNOPSIS:
-#   to-chd [--dvd] [--mem LIMIT] TARGET
-#   to-chd -d TARGET.chd
-#   to-chd --patch FILE [--patch FILE]... TARGET.chd...
+#   to-chd [--dvd] [--mem LIMIT] [-o PATH] TARGET
+#   to-chd -d [-o PATH] TARGET.chd
+#   to-chd --patch FILE [--patch FILE]... [-o PATH] TARGET.chd...
 #
 # DESCRIPTION:
 #   Packs TARGET (and any adjacent files it needs) into a chd with the same
@@ -35,6 +35,10 @@
 #   --dvd
 #     Use chdman createdvd instead of createcd, for PSP/PS2+ isos. Implied by a
 #     cso/zso.
+#   -o PATH @files
+#     Write the result there instead of beside TARGET. An existing directory
+#     takes it under its usual name; anything else is the name. Has to be a
+#     directory when there's more than one result coming.
 #   --mem LIMIT
 #     Kill chdman if packing takes more memory than LIMIT: 30G, or a percentage
 #     of physical RAM. 50% by default.
@@ -43,16 +47,25 @@
 #   * TARGET @files
 
 setopt err_exit pipe_fail extended_glob
-zparseopts -D -F -- -dvd=dvd d=decompress -patch+:=patch -mem:=mem || exit 1
+zparseopts -D -F -- -dvd=dvd d=decompress -patch+:=patch -mem:=mem o:=o || exit 1
 local f=$1
 [[ -f $f ]] || hey.abort "Not a file: $f"
+
+local dest=${o[2]-}
+[[ $dest != */ || -d $dest ]] || hey.abort "Not a directory: $dest"
+into() {  # DEFAULT: where that result goes, -o considered
+  [[ -d $dest ]] && print -r -- "${dest%/}/${1:t}" || print -r -- "${dest:-$1}"
+}
+needdir() {  # WHY
+  [[ -z $dest || -d $dest ]] || hey.abort "-o has to be a directory ($1): $dest"
+}
 
 # A chd doesn't say what it is, except by which metadata tags it carries.
 if [[ $decompress ]]; then
   case $(chdman info -i "$f") in
-    *"Tag='DVD '"*) chdman extractdvd -i "$f" -o "${f:r}.iso" ;;
-    *"Tag='CHGD'"*) chdman extractcd -i "$f" -o "${f:r}.gdi" ;;
-    *)              chdman extractcd -i "$f" -o "${f:r}.cue" ;;
+    *"Tag='DVD '"*) chdman extractdvd -i "$f" -o "$(into "${f:r}.iso")" ;;
+    *"Tag='CHGD'"*) chdman extractcd -i "$f" -o "$(into "${f:r}.gdi")" ;;
+    *)              chdman extractcd -i "$f" -o "$(into "${f:r}.cue")" ;;
   esac
   return
 fi
@@ -90,9 +103,10 @@ if [[ $patch ]]; then
     [[ -f $p ]] || hey.abort "Not a file: $p"
     patches+=( "$p" )
   done
+  (( $# < 2 )) || needdir "$# chds"
   for chd in "$@"; do
     [[ -f $chd ]] || hey.abort "Not a file: $chd"
-    out="${chd:r} (patched).chd"
+    out=$(into "${chd:r} (patched).chd")
     [[ ! -e $out ]] || hey.abort "Exists: $out"
     mkdir "$work"
     case $(chdman info -i "$chd") in
@@ -138,6 +152,7 @@ convert() {  # SRC DEST
     (cd "${eboot[1]:h}" && hey.do -! -p "(callPackage <dotfiles/packages/psxtract.nix> {})" psxtract -c EBOOT.PBP) || exit
     local -a cues=( "${eboot[1]:h}"/*.cue(N) )
     (( $#cues )) || hey.abort "psxtract didn't produce a cue"
+    (( $#cues < 2 )) || needdir "$#cues discs"
     for f in $cues; do
       (( $#cues > 1 )) && out=${out:h}/${f:t:r}.chd
       pack createcd
@@ -212,11 +227,14 @@ if [[ $(hex 4 "$f") == (504b0304|377abcaf) ]]; then
   names=( ${(f)"$(7zz l -ba -slt -- "$f" | sed -n 's/^Path = //p')"} )
   roms=( ${(M)names:#(#i)*.chd} )
   if (( $#roms )); then
+    # 7zz won't rename what it extracts, and I won't do it for it.
+    needdir "chds extracted as is"
+    local dir=${dest:-${f:h}}
     for name in $roms; do
-      [[ ! -e ${f:h}/${name:t} ]] || hey.abort "Exists: ${f:h}/${name:t}"
+      [[ ! -e $dir/${name:t} ]] || hey.abort "Exists: $dir/${name:t}"
     done
     hey.echo "Already chds in there; extracting as is"
-    7zz e -bso0 -bsp2 -o"${f:h}" -- "$f" $roms
+    7zz e -bso0 -bsp2 -o"$dir" -- "$f" $roms
     return
   fi
   7zz x -bso0 -bsp2 -o"$tmp/unpacked" -- "$f"
@@ -224,12 +242,13 @@ if [[ $(hex 4 "$f") == (504b0304|377abcaf) ]]; then
   roms=( "$tmp"/unpacked/**/(#i)*.(cue|gdi)(N.) )
   (( $#roms )) || roms=( "$tmp"/unpacked/**/(#i)*.(iso|cso|zso|cdi|bin|img|pkg)(N.) )
   (( $#roms )) || hey.abort "Nothing to convert in $f"
+  (( $#roms < 2 )) || needdir "$#roms images"
   for rom in $roms; do
     out=${f:h}/${rom:t:r}.chd
     (( $#roms > 1 )) || out=${f:r}.chd
-    convert "$rom" "$out"
+    convert "$rom" "$(into "$out")"
   done
   return
 fi
 
-convert "$f" "${f:r}.chd"
+convert "$f" "$(into "${f:r}.chd")"
