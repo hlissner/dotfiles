@@ -7,7 +7,7 @@
 # DESCRIPTION:
 #   Installs a game from RomM (see `hey .steamos ls romm` to list them) to a
 #   remote SteamOS HOST with sshd running (an Android running GameNative is
-#   `hey .retroid push`'s). The game must be stored as a zip or 7z file (iso's
+#   `hey .android push`'s). The game must be stored as a zip or 7z file (iso's
 #   are refused), which is extracted locally in ~/.cache/hey/romm/ before it is
 #   pushed over ssh. If my NAS is hooked up at /media/nas, then game archives
 #   are copied from there instead of downloaded from the romm server.

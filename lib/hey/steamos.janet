@@ -7,7 +7,7 @@
 (use sh)
 (import spork/base64)
 (import ./romm)
-(import ./retroid)
+(import ./android)
 
 (def remote-steam-dir ".local/share/Steam")
 
@@ -461,12 +461,12 @@ print(json.dumps(result.get("result", {}).get("value")))
 
 (defn host-kind
   ``What HOST is to `hey .steamos`: :romm or :steam. An Android is neither,
-  and `hey .retroid`'s to deal with. QUIET? never asks HOST.``
+  and `hey .android`'s to deal with. QUIET? never asks HOST.``
   [host &opt quiet?]
   (cond
     (= host romm/pseudo-host) :romm
-    (and (not quiet?) (retroid/android? host))
-    (abort "%s is an Android, not a Steam machine; that's `hey .retroid`'s to deal with" host)
+    (and (not quiet?) (android/android? host))
+    (abort "%s is an Android, not a Steam machine; that's `hey .android`'s to deal with" host)
     :steam))
 
 (defn remote-mkdir [host path]
@@ -700,7 +700,7 @@ reply("skip", "side-newer", files=n, hash=digest, mtime=newest, server_mtime=smt
 (defn find-rom
   "NAME's ROM on RomM's win platform, or an abort that says where to put it."
   [name &opt pid]
-  (or (romm/find-rom [name (retroid/folder-name name)] pid)
+  (or (romm/find-rom [name (android/folder-name name)] pid)
       (abort "No ROM called %q on RomM's %s platform. Add roms/%s/%s.* to its library, rescan, and try again"
              name romm/platform romm/platform name)))
 
@@ -775,15 +775,15 @@ reply("skip", "side-newer", files=n, hash=digest, mtime=newest, server_mtime=smt
 
         (abort "%s: sync-py answered %q" name (reply :action))))))
 
-## What `hey .steamos` and `hey .retroid` both do, whatever is on the other end.
+## What `hey .steamos` and `hey .android` both do, whatever is on the other end.
 
 (defn shortcut-here
-  "My shortcut called NAME, or whose folder on a Retroid would be; nil otherwise."
+  "My shortcut called NAME, or whose folder on an Android would be; nil otherwise."
   [name]
   (def shortcuts (local-shortcuts))
   (or (find-shortcut shortcuts name)
       (let [lower (string/ascii-lower name)]
-        (find |(= lower (string/ascii-lower (retroid/folder-name ($0 :name)))) shortcuts))))
+        (find |(= lower (string/ascii-lower (android/folder-name ($0 :name)))) shortcuts))))
 
 (defn shortcut-here! [name]
   (or (shortcut-here name)

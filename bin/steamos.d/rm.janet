@@ -8,7 +8,7 @@
 #   Steam lacks a "uninstall game" for non-steam games, so I use this. Steam's
 #   "remove from library" only drops the shortcut. This removes that and the
 #   files, the art, and the prefix. Only use this on games added through `hey
-#   .steamos push`. An Android HOST (GameNative) is `hey .retroid rm`'s. DOES
+#   .steamos push`. An Android HOST (GameNative) is `hey .android rm`'s. DOES
 #   NOT TOUCH SAVES ON ROMM.
 #
 # OPTIONS:

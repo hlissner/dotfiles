@@ -11,7 +11,7 @@
 #   i=icon; local only). HOST's list comes straight from shortcuts.vdf. `romm`
 #   is a special target that lists the Windows ROMs push installs from (arc:
 #   whether it's an archive push can unpack). An Android HOST (GameNative) is
-#   `hey .retroid ls`'s.
+#   `hey .android ls`'s.
 #
 # OPTIONS:
 #   -n, --names

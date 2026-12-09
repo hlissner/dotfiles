@@ -3,8 +3,8 @@
 # Drive an Android device from this PC: its screen, my mouse, keyboard and clipboard.
 #
 # SYNOPSIS:
-#   hey .retroid drive [HOST[:PORT]] [SCRCPY_ARGS...]
-#   hey .retroid drive --reset HOST
+#   hey .android drive [HOST[:PORT]] [SCRCPY_ARGS...]
+#   hey .android drive --reset HOST
 #
 # DESCRIPTION:
 #   Connects to a device over adb and opens it in scrcpy. Click and type into
@@ -12,7 +12,7 @@
 #   the device lands in mine. Alt is scrcpy's own modifier: Alt+H home, Alt+B
 #   back, Alt+S app switcher, Alt+O screen off, Alt+F fullscreen.
 #
-#   A HOST is one I can ssh into as root (my Retroids, once `hey .retroid
+#   A HOST is one I can ssh into as root (my handhelds, once `hey .android
 #   sync`'s sshd is up), and it's an error if I can't. It needs nothing done on
 #   it: I put my adb key on it, have adbd listen on the network for as long as
 #   the window is open, and put its USB debugging switch back how I found it
@@ -98,7 +98,7 @@ function cleanup {
     setprop service.adb.tcp.port '' && settings put global adb_enabled $was && rm -f $state &&
       if [ $was = 1 ]; then setprop ctl.restart adbd; fi" && return
   hey.warn "Couldn't clean up after myself on $host: adbd may still be listening" \
-    "on port 5555, and trusting this computer. \`hey .retroid drive --reset $host\` once it's back."
+    "on port 5555, and trusting this computer. \`hey .android drive --reset $host\` once it's back."
   return 1
 }
 
@@ -115,7 +115,7 @@ state=/data/local/tmp/hey-adbdrive
 serial= was=
 if [[ $host && ! $port ]]; then
   [[ $(root 'id -u' 2>/dev/null) == 0 ]] || hey.abort \
-    "Can't ssh into $host as root. \`hey .retroid sync\` sees to that; for Wireless" \
+    "Can't ssh into $host as root. \`hey .android sync\` sees to that; for Wireless" \
     "debugging instead, leave HOST out or give it as HOST:PORT."
   # The key Wireless debugging's pairing would have put there, and the port
   # `adb tcpip` would have set, without a cable or a dialog between us.

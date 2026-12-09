@@ -1,9 +1,9 @@
-# lib/hey/retroid.janet
+# lib/hey/android.janet
 #
-# For handling my Retroid devices (Android handhelds that run Windows games
+# For handling my Android handhelds (Retroids, an Odin; they run Windows games
 # through GameNative) over ssh. GameNative has no API and keeps each game's
 # Wine container -- so its saves -- under /data/data/app.gamenative, where
-# only root can reach. Which ssh is: the sshd `hey .retroid sync` leaves a
+# only root can reach. Which ssh is: the sshd `hey .android sync` leaves a
 # script for (port 22; up until the next reboot). Nothing here works as anyone
 # less, or tries to: `root!` is the first thing every script asks. Games go to
 # <SD>/GameNative/CustomGames, which GameNative scans unasked, and saves
@@ -61,7 +61,7 @@
 
 (defn root!
   ``HOST had better be an Android that ssh gets me into as root: `hey
-  .retroid` has nothing to say to a Deck, and nothing it can do as anyone
+  .android` has nothing to say to a Deck, and nothing it can do as anyone
   less. The uid, not the name: Termux's sshd lets anyone in as "root" and
   means none of it.``
   [host]
@@ -71,7 +71,7 @@
   (case uid
     "0" nil
     "" (abort "%s isn't an Android; `hey .steamos` is for what runs Steam" host)
-    (abort (string "ssh got me into %s as uid %s, not root. Its root sshd is `hey .retroid sync`'s: run hey/root-sshd.sh "
+    (abort (string "ssh got me into %s as uid %s, not root. Its root sshd is `hey .android sync`'s: run Download/hey/root-sshd.sh "
                    "off its SD card (Settings > Handheld Settings > Advanced > Run script as root)")
            host uid)))
 

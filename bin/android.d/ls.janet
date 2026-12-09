@@ -2,10 +2,10 @@
 # List the PC games in GameNative on HOST.
 #
 # SYNOPSIS:
-#   hey .retroid ls HOST [-n]
+#   hey .android ls HOST [-n]
 #
 # DESCRIPTION:
-#   Use this to look up games before you `hey .retroid {pull,rm}` them. Lists
+#   Use this to look up games before you `hey .android {pull,rm}` them. Lists
 #   the game folders in GameNative/CustomGames on HOST's SD card, one per row:
 #   name, whether it has a Wine container yet (pfx; it does once it's been
 #   launched, and that's where its saves are), and the first exe in it. What
@@ -20,12 +20,12 @@
 
 (use hey)
 (import hey/steamos)
-(import hey/retroid)
+(import hey/android)
 
 (defmain [_ host &opts names? [-n --names]]
   (when (nil? host) (usage))
-  (retroid/root! host)
+  (android/root! host)
   (steamos/print-rows
-    (seq [g :in (retroid/games host)]
+    (seq [g :in (android/games host)]
       {:name (g :name) :appid "-" :exe (g :exe) :pfx (g :box) :art ""})
     names?))

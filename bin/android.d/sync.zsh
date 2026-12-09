@@ -1,17 +1,17 @@
 #!/usr/bin/env zsh
-# Set up my Retroid Pockets with Obtainium and Argosy, and a list of everything
+# Set up my Android handhelds with Obtainium and Argosy, and a list of everything
 # else for Obtainium to offer me.
 #
 # SYNOPSIS:
-#   hey .retroid sync CARD...
-#   hey .retroid sync [--clear] HOST...
+#   hey .android sync CARD...
+#   hey .android sync [--clear] HOST...
 #
 # DESCRIPTION:
 #   HOST is a handheld I can ssh into as root, which takes no unlocking:
 #   Retroid's firmware will run a script as root for the asking (SELinux being
 #   permissive on top). CARD, the root of a mounted SD card, is how a handheld
 #   with nothing on it becomes one (see SETUP). Everything here, and
-#   the rest of `hey .retroid` goes through that sshd.
+#   the rest of `hey .android` goes through that sshd.
 #
 #   Safe to re-run: every step looks at the device first and only acts on what
 #   differs, so a second run changes nothing and says so by saying nothing in
@@ -19,10 +19,11 @@
 #
 #   Given a CARD:
 #
-#   1. Puts hey/root-sshd.sh on it, which starts an sshd on port 22 that takes
-#      my key and nothing else, and the sshd itself, since Android has none.
+#   1. Puts Download/hey/root-sshd.sh on it, which starts an sshd on port 22
+#      that takes my key and nothing else, and the sshd itself, since Android
+#      has none.
 #
-#      The sshd (and rsync, which `hey .retroid push` wants) are Termux's builds,
+#      The sshd (and rsync, which `hey .android push` wants) are Termux's builds,
 #      taken from its package repo and unpacked under /data/local/hey. No
 #      Termux on the device, and no app store to get it from.
 #
@@ -32,8 +33,8 @@
 #
 #   1. Makes Bios/ and Roms/ on its SD card, if they aren't there yet.
 #
-#   2. Brings hey/ on that card up to date, for the next boot: a new key of
-#      mine, a newer sshd, or a new idea of what the script should do.
+#   2. Brings Download/hey/ on that card up to date, for the next boot: a new
+#      key of mine, a newer sshd, or a new idea of what the script should do.
 #
 #   3. Installs Obtainium and Argosy, each at its latest release, Argosy with
 #      Obtainium named as its installer, which is what lets Obtainium update
@@ -43,16 +44,20 @@
 #      Download/drivers/ on the card, still zipped: picking it is each
 #      emulator's own business, as is clearing out the ones before it.
 #
-#   5. Grants Obtainium, Argosy and RetroArch (if it's there) the permissions
+#   5. Leaves Cocoon's Interfacing icon pack in Download/icons/ on the card,
+#      if there's no such folder yet: an icon, a hero and a logo per platform,
+#      for Argosy's folders to wear. Mine to rearrange after that.
+#
+#   6. Grants Obtainium, Argosy and RetroArch (if it's there) the permissions
 #      they'd otherwise nag for.
 #
-#   6. Flicks a few switches in Settings: charging stops at 80% and keeps to 5V,
+#   7. Flicks a few switches in Settings: charging stops at 80% and keeps to 5V,
 #      and five minutes into standby everything in the background is killed, bar
 #      Obtainium and Argosy. The screen goes dark after two minutes, to no
 #      screen saver, the theme is the dark one, and Location and the Floating
 #      Icon are off.
 #
-#   7. Has Obtainium track the apps in the table below and every emulator in
+#   8. Has Obtainium track the apps in the table below and every emulator in
 #      the Emulation Pack (and the nightlies only its source lists),
 #      uninstalled: which of them to install, and when, is a tap in Obtainium.
 #      The pack's are offered once, so one I've deleted from its list stays
@@ -60,12 +65,12 @@
 #      are kept to what's installed, the rest being more than GitHub answers
 #      for in an hour.
 #
-#   8. Points RetroArch (BIOS, file browser) at Bios/ and Roms/, once I've
+#   9. Points RetroArch (BIOS, file browser) at Bios/ and Roms/, once I've
 #      installed it.
 #
-#   9. Gives Argosy my RomM server's address, if it has none, and nothing
-#      else: signing in to it is mine to do, as is RetroAchievements, there
-#      and in RetroArch.
+#   10. Gives Argosy my RomM server's address, if it has none, and nothing
+#       else: signing in to it is mine to do, as is RetroAchievements, there
+#       and in RetroArch.
 #
 #   GitHub allows 60 unauthenticated API requests an hour and a run spends one
 #   for each of the two it installs (three on a Duo). $GITHUB_TOKEN, if set,
@@ -83,20 +88,21 @@
 #
 #   3. Bootstrap it (with sudo sshd):
 #
-#        hey .retroid sync /run/media/$USER/CARD
+#        hey .android sync /run/media/$USER/CARD
 #
 #   4. Put it back in the handheld and run the script: Settings > Handheld
-#      Settings > Advanced > Run script as root > /sdcard/hey/root-sshd.sh.
+#      Settings > Advanced > Run script as root > Download/hey/root-sshd.sh
+#      on the card.
 #
 #      Must be done after every reboot.
 #
-#   5. From here: `hey .retroid sync HOST`.
+#   5. From here: `hey .android sync HOST`.
 #
 #   Leaves a watcher behind that turns on airplane mode and the battery saver
 #   once its screen has been off for five minutes (and little-to-no Wi-Fi
 #   traffic). Turns both back off when the screen turns on. An ssh session
 #   keeps the thing awake (and the watcher off) by itself, for as long as it
-#   lasts and 90 seconds after; use `hey .retroid wakelock --on HOST` to keep
+#   lasts and 90 seconds after; use `hey .android wakelock --on HOST` to keep
 #   it awake with nobody logged in.
 #
 # OPTIONS:
@@ -111,13 +117,18 @@
 
 romm=https://romm.home.lissner.net
 pubkey=${XDG_CONFIG_HOME:-$HOME/.config}/ssh/id_ed25519.pub
-cache=${XDG_CACHE_HOME:-$HOME/.cache}/hey/retroid
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/hey/android
 pack=https://raw.githubusercontent.com/RJNY/Obtainium-Emulation-Pack/main
 obtainium=dev.imranr.obtainium
 retroarch=com.retroarch.aarch64
 argosy=com.nendo.argosy
 turnip=sherft2607/turnip-adreno722-duo
+# Silk Pod, Cocoon's theme store, and the one pack of its I'm after. No Cocoon
+# on these; its site's Download button asks the same of the same place.
+silk=https://silk-pod-api.smokingteargas.workers.dev
+icons=interfacing-icon-pack-c90ecb
 data=/data/media/0/Android/data  # /sdcard's, minus the FUSE that won't chown
+hey=Download/hey  # on the card; the launcher below spells it out again
 
 # package|where|Obtainium entry|APK filter|prereleases
 #
@@ -142,6 +153,8 @@ local -a apps=(
   "$argosy|*|||pre"
   # The front-end. Argosy is only here to fetch from RomM now.
   'app.gamenative|*||!legacy|pre'
+  # A front-end by the pack's reckoning, not an emulator, so never offered.
+  'com.neogamelab.neostation|*||arm64-v8a'
   # The pack tracks it under a made-up id, which Obtainium swaps for the real
   # one on installing it. Under that from the start, there's no second entry
   # for the pack's to become.
@@ -181,9 +194,15 @@ local -a apps=(
   'io.github.kyannon.gbads|*Duo*|kyannon/gba-ds'
   'com.khumam.gbaduo|*Duo*|khumam/gba-duo'
   'org.ppsspp.ppssppduo|*Duo*|mkaflowski/PPSSPP-Duo'
+  # Not an emulator either, by its own account: recompiles a Switch dump into
+  # an app. The id is its upstream's (nxnative) with a suffix, not its own.
+  'dev.nxnative.android.peanuts|*|igawa6/peanuts-native'
   # Not an emulator: gives each of the Duo's panels its own white point, since
   # no two of them left the factory agreeing on one.
   'com.duotune|*Duo*|NouraWhyNot/DuoTune||pre'
+  # Caps each CPU cluster's frequency, and the GPU's, per profile. A utility
+  # by the pack's reckoning, so listed but never offered.
+  'com.kei.pulse|*'
   # udon's Sunshine on the other end. The root build wants a su I don't have.
   'com.limelight|*||nonRoot'
 )
@@ -373,7 +392,7 @@ function pref {  # KEY STRING
   byte 42; varint $#2; print -rn -- $2
 }
 
-# The root sshd my Retroids get. `sshd-stage` leaves what belongs in hey/ on a
+# The root sshd my handhelds get. `sshd-stage` leaves what belongs in $hey on a
 # card in $stage/hey.
 
 termux=https://packages.termux.dev/apt/termux-main
@@ -381,7 +400,7 @@ oled=/sys/class/enhance_color_class/enhance_color_device/enhance_color
 # Retroid's runner feeds a script to a fresh shell a line at a time, so no
 # variable, redirect or heredoc outlives its line. Hence one line, which runs
 # the rest properly, from whichever card it's on.
-launcher='for d in /mnt/media_rw/*/hey; do /system/bin/sh $d/root-sshd.payload >$d/root-sshd.log 2>&1; done'
+launcher='for d in /mnt/media_rw/*/Download/hey; do /system/bin/sh $d/root-sshd.payload >$d/root-sshd.log 2>&1; done'
 
 function sshd-stage {
   bundle || return
@@ -393,7 +412,7 @@ function sshd-stage {
   # is written.
   print -rl -- '#!/system/bin/sh' "port=$port" "oled=$oled" "key=${(qq)"$(<$pubkey)"}" >$stage/hey/root-sshd.payload
   cat >>$stage/hey/root-sshd.payload <<'EOF'
-# Installed by `hey .retroid sync`: a root sshd on $port that takes my key and
+# Installed by `hey .android sync`: a root sshd on $port that takes my key and
 # nothing else, until the next reboot. Everything it needs is beside this file.
 PATH=/system/bin
 S=${0%/*}
@@ -452,7 +471,7 @@ $U/bin/sshd -f $D/sshd_config -E $D/sshd.log && echo "root sshd is up on port $p
 EOF
   cat >$stage/hey/airplane.sh <<'EOF'
 #!/system/bin/sh
-# Installed by `hey .retroid sync`: airplane mode and the battery saver while
+# Installed by `hey .android sync`: airplane mode and the battery saver while
 # the screen is off.
 PATH=/system/bin
 mine=/data/local/hey/airplane.mine
@@ -461,7 +480,9 @@ since= bytes= slept=
 # Nothing but builtins while the screen is on, and frozen with everything
 # else while the thing is suspended, so it costs nothing to leave running.
 while sleep 5; do
-  read off </sys/class/backlight/panel0-backlight/bl_power
+  # No such node is no way to tell on from off, and a screen I take for off
+  # forever is airplane mode forever, sshd and all. So no watcher at all.
+  read off </sys/class/backlight/panel0-backlight/bl_power || exit
   if [ "$off" = 0 ]; then
     since= slept=
     # Only what I turned on: either one set by hand is none of my business.
@@ -471,7 +492,7 @@ while sleep 5; do
     continue
   fi
   [ -n "$slept" ] && continue
-  # `hey .retroid wakelock`'s lock, or an ssh session's own: I'm in here with
+  # `hey .android wakelock`'s lock, or an ssh session's own: I'm in here with
   # the screen off, and typing doesn't add up to a megabyte.
   read locks </sys/power/wake_lock
   case " $locks " in *" hey-wakelock "*|*" hey-ssh "*) since=; continue ;; esac
@@ -567,6 +588,30 @@ function bundle {
   tar cf $cache/bundle.tar.part --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
       -C $stage/bundle usr && mv -f $cache/bundle.tar.part $cache/bundle.tar \
     && print -rl -- $made >$cache/bundle.debs
+}
+
+function icons-stage {
+  # The pack as Cocoon wants it is a dir per platform, each with the same
+  # three file names in it: no use to a file picker that shows me names. So
+  # flat, by platform, in $stage/icons: the icons, and heroes/ and logos/.
+  # Not beside the other zips in $cache, or the Turnip step sweeps it out.
+  local zip=$cache/icons/$icons.zip src=$stage/pack/assets/smart_folders/$icons/smart_folders
+  local kind dir f
+  local -A where=( icon . hero heroes logo logos )
+  hey.requires unzip
+  hey.fetch $zip $silk/assets/$icons/download || return
+  rm -rf $stage/pack $stage/icons
+  unzip -q $zip -d $stage/pack || return
+  for kind dir in ${(kv)where}; do
+    mkdir -p $stage/icons/$dir
+    for f in $src/by_platform/*/$kind.png(N); do
+      cp $f $stage/icons/$dir/${f:h:t}.png || return
+    done
+  done
+  # The one that isn't a platform's.
+  cp $src/favorites/icon.png $stage/icons/favorites-icon.png 2>/dev/null
+  local -a got=( $stage/icons/*.png(N) )
+  (( $#got )) || { hey.error "  No icons where the pack had them; layout changed?"; return 1 }
 }
 
 function track {
@@ -687,9 +732,9 @@ done
 for host in $hosts; do
   # The uid, not the name: Termux's sshd lets anyone in as "root".
   [[ $(dev 'id -u' 2>/dev/null) == 0 ]] || hey.abort \
-    "No root sshd on $host. Run hey/root-sshd.sh off its SD card: Settings > Handheld" \
+    "No root sshd on $host. Run $hey/root-sshd.sh off its SD card: Settings > Handheld" \
     "Settings > Advanced > Run script as root. A card without one gets it from" \
-    "\`hey .retroid sync CARD\`."
+    "\`hey .android sync CARD\`."
 done
 
 hey.echo -c blue "# Fetching the root sshd"
@@ -700,9 +745,9 @@ for target in $mounts; do
   echo
   hey.echo -c blue "# Preparing $target"
   for f in $sshd; do
-    cmp -s $stage/hey/$f $target/hey/$f && continue
-    hey.echo -c green "  hey/$f"
-    [[ ${HEYDRYRUN:-} ]] || { mkdir -p $target/hey && cp $stage/hey/$f $target/hey/$f } || hey.abort "Couldn't write it"
+    cmp -s $stage/hey/$f $target/$hey/$f && continue
+    hey.echo -c green "  $hey/$f"
+    [[ ${HEYDRYRUN:-} ]] || { mkdir -p $target/$hey && cp $stage/hey/$f $target/$hey/$f } || hey.abort "Couldn't write it"
   done
   for dir in Bios Roms; do
     [[ -d $target/$dir ]] && continue
@@ -711,7 +756,7 @@ for target in $mounts; do
   done
   [[ ${HEYDRYRUN:-} ]] || sync
   hey.echo "Put it in the handheld, then: Settings > Handheld Settings > Advanced > Run script" \
-    "as root > hey/root-sshd.sh on the card. After that it's \`hey .retroid sync HOST\`."
+    "as root > $hey/root-sshd.sh on the card. After that it's \`hey .android sync HOST\`."
 done
 (( $#hosts )) || exit 0
 
@@ -754,12 +799,12 @@ for host in $hosts; do
   # Kept current, for the next boot: a new key of mine, a newer sshd, or a
   # new idea of what the script should do.
   hey.echo "Root sshd script"
-  theirs=$(dev "cd $card/hey 2>/dev/null && sha256sum $sshd 2>/dev/null")
+  theirs=$(dev "cd $card/$hey 2>/dev/null && sha256sum $sshd 2>/dev/null")
   ours=$(cd $stage/hey && sha256sum $sshd)
   if [[ $theirs != $ours ]]; then
-    hey.echo -c green "  $sd/hey"
+    hey.echo -c green "  $sd/$hey"
     [[ ${HEYDRYRUN:-} ]] || tar ch -C $stage/hey $sshd \
-      | root "mkdir -p $card/hey && tar x -o -C $card/hey" || fail "Couldn't write it"
+      | root "mkdir -p $card/$hey && tar x -o -C $card/$hey" || fail "Couldn't write it"
   fi
 
   local -a mine=()
@@ -790,6 +835,18 @@ for host in $hosts; do
         && root "mkdir -p $drivers && cat >$drivers/.part && mv $drivers/.part $drivers/${url:t}" <$zip } \
         || fail "Couldn't put it there"
     fi
+  fi
+
+  # Only if the folder's missing, never brought up to date: what's in it is
+  # mine to rename and throw out, and Argosy's tiles point at the files.
+  hey.echo "Icons"
+  dest=$card/Download/icons
+  if ! dev "test -d $dest"; then
+    hey.echo -c green "  $sd/Download/icons"
+    # Whole or not at all, or half a pack passes for one ever after.
+    [[ ${HEYDRYRUN:-} ]] || { icons-stage && tar c -C $stage/icons . \
+      | root "rm -rf $dest.part && mkdir -p $dest.part && tar x -o -C $dest.part && mv $dest.part $dest" } \
+      || fail "Couldn't put them there"
   fi
 
   # Without these its background updates are a notification I have to tap.

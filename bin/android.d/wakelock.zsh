@@ -1,17 +1,17 @@
 #!/usr/bin/env zsh
-# Keep my Retroid Pockets from suspending, or let them again.
+# Keep my Android handhelds from suspending, or let them again.
 #
 # SYNOPSIS:
-#   hey .retroid wakelock (--on|--off) HOST...
+#   hey .android wakelock (--on|--off) HOST...
 #
 # DESCRIPTION:
-#   HOST is a handheld I can ssh into as root (see `hey .retroid sync`).
+#   HOST is a handheld I can ssh into as root (see `hey .android sync`).
 #
 #   --on holds a kernel wake lock: the screen still times out, or goes dark when
 #   I tell it to, but the device behind it stays up, and so does whatever I'm
 #   doing to it over ssh. --off lets go of the lock.
 #
-#   `hey .retroid sync`'s watcher looks for the lock too, and leaves airplane
+#   `hey .android sync`'s watcher looks for the lock too, and leaves airplane
 #   mode alone for as long as it's held.
 #
 #   Nothing is configured on HOST, so there's nothing to put back: a reboot

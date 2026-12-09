@@ -14,7 +14,7 @@
 (use sh)
 (import hey)
 (import hey/steamos)
-(import hey/retroid)
+(import hey/android)
 (import hey/romm)
 (import spork/json)
 (import spork/base64)
@@ -193,13 +193,13 @@
   (spit log ""))
 
 (defn- hey-android*
-  "Run `hey .retroid ARGS` after SETUP, against a Retroid."
+  "Run `hey .android ARGS` after SETUP, against a Retroid."
   [setup & args]
   (hey/with-envvars ["HEY_STEAM_TEST_ANDROID" "1"]
-    (hey* ".retroid" setup ;args)))
+    (hey* ".android" setup ;args)))
 
 (defn- hey-android
-  "Run `hey .retroid ARGS` against a fresh fake Retroid."
+  "Run `hey .android ARGS` against a fresh fake Retroid."
   [& args]
   (hey-android* reset-android ;args))
 
@@ -921,18 +921,18 @@
 
 ## GameNative (Android) hosts
 
-(deftest retroid/folder-name
-  (test (retroid/folder-name "Trails in the Sky: Chapter 1") "Trails in the Sky - Chapter 1")
-  (test (retroid/folder-name "Fuga: Melodies of Steel") "Fuga - Melodies of Steel")
-  (test (retroid/folder-name `What? "Yes"/No:1|2*`) "What YesNo -12")
-  (test (retroid/folder-name "Pragmata") "Pragmata"))
+(deftest android/folder-name
+  (test (android/folder-name "Trails in the Sky: Chapter 1") "Trails in the Sky - Chapter 1")
+  (test (android/folder-name "Fuga: Melodies of Steel") "Fuga - Melodies of Steel")
+  (test (android/folder-name `What? "Yes"/No:1|2*`) "What YesNo -12")
+  (test (android/folder-name "Pragmata") "Pragmata"))
 
-(deftest retroid/find-game
+(deftest android/find-game
   (def games [{:name "Trails in the Sky - Chapter 1"} {:name "pragmata"}])
-  (test (retroid/find-game games "Trails in the Sky: Chapter 1") {:name "Trails in the Sky - Chapter 1"})
-  (test (retroid/find-game games "Trails in the Sky - Chapter 1") {:name "Trails in the Sky - Chapter 1"})
-  (test (retroid/find-game games "Pragmata") {:name "pragmata"})
-  (test (retroid/find-game games "Fuga") nil))
+  (test (android/find-game games "Trails in the Sky: Chapter 1") {:name "Trails in the Sky - Chapter 1"})
+  (test (android/find-game games "Trails in the Sky - Chapter 1") {:name "Trails in the Sky - Chapter 1"})
+  (test (android/find-game games "Pragmata") {:name "pragmata"})
+  (test (android/find-game games "Fuga") nil))
 
 (deftest android/ls
   (def [code out _ lines] (hey-android "ls" "rp6.lan"))
@@ -1170,11 +1170,11 @@
       (hey/with-envvars ["HEY_STEAM_TEST_ANDROID" "1"]
         (hey* ".steamos" reset-android ;args)))
     (test code 127)
-    (test (has? "rp6.lan is an Android, not a Steam machine; that's `hey .retroid`'s" err) true)
+    (test (has? "rp6.lan is an Android, not a Steam machine; that's `hey .android`'s" err) true)
     (test (length (remote-calls lines)) 1))
   # And a Deck the Retroid's way.
   (each args [["push" "deck.lan" "Pragmata"] ["pull" "deck.lan" "Pragmata"] ["rm" "deck.lan" "Pragmata"] ["ls" "deck.lan"]]
-    (def [code _ err lines] (hey* ".retroid" reset ;args))
+    (def [code _ err lines] (hey* ".android" reset ;args))
     (test code 127)
     (test (has? "deck.lan isn't an Android; `hey .steamos` is for what runs Steam" err) true)
     (test (length (remote-calls lines)) 1)))

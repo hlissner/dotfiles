@@ -5,7 +5,7 @@
 # One line per call; the CEF client is a screenful of python.
 #
 # With HEY_STEAM_TEST_ANDROID set the remote is a Retroid, and its sshd the
-# root one `hey .retroid sync` sets up: it has a build.prop, /storage (the SD
+# root one `hey .android sync` sets up: it has a build.prop, /storage (the SD
 # card) is mnt/storage under the fake $HOME, and GameNative's private
 # /data/data is data/data there, so the paths the lib builds hit the fake too.
 # HEY_STEAM_TEST_UID is who it lets me in as when that isn't root.

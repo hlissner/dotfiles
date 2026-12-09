@@ -8,7 +8,7 @@
 #   Pulls only the save files from HOST for GAME, to this system. Saves go
 #   through RomM too. GAME is a non-steam shortcut name; use `hey .steamos ls` to
 #   look those up. Will do nothing if local saves are newer than the remote's
-#   (use --force to override). An Android HOST (GameNative) is `hey .retroid
+#   (use --force to override). An Android HOST (GameNative) is `hey .android
 #   pull`'s. Pull from `romm` (a special target) to bring RomM's save down.
 #
 # OPTIONS:

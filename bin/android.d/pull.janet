@@ -2,17 +2,17 @@
 # Pulls a PC game's save files out of GameNative on HOST.
 #
 # SYNOPSIS:
-#   hey .retroid pull HOST GAME... [--force] [--direct]
+#   hey .android pull HOST GAME... [--force] [--direct]
 #
 # DESCRIPTION:
 #   Pulls only the save files from HOST for GAME, up to RomM and from there
 #   into my prefix, when the game has a steam shortcut (and so a prefix) on
 #   this system. GAME is that shortcut's name or the game's folder on HOST;
-#   `hey .retroid ls HOST` knows the latter. Will do nothing if RomM's or my
+#   `hey .android ls HOST` knows the latter. Will do nothing if RomM's or my
 #   saves are newer than HOST's (use --force to override).
 #
 #   The saves come straight out of the game's Wine container, which takes ssh
-#   getting me in as root (the sshd `hey .retroid sync` sets up) and the game
+#   getting me in as root (the sshd `hey .android sync` sets up) and the game
 #   having been launched there once.
 #
 # OPTIONS:
@@ -28,7 +28,7 @@
 (use hey)
 (use sh)
 (import hey/steamos)
-(import hey/retroid)
+(import hey/android)
 
 (defn- pull-game
   ``HOST's saves for NAME (GAMES is HOST's list) up to RomM, then down into my
@@ -37,13 +37,13 @@
   [host name games force? direct?]
   (def mine (steamos/shortcut-here name))
   (def theirs
-    (or (retroid/find-game games name)
-        (when mine (retroid/find-game games (mine :name)))
-        (abort "No game called %q on %s; `hey .retroid ls %s` knows the names" name host host)))
+    (or (android/find-game games name)
+        (when mine (android/find-game games (mine :name)))
+        (abort "No game called %q on %s; `hey .android ls %s` knows the names" name host host)))
   (def title (if mine (mine :name) (theirs :name)))
   (def local (when mine (steamos/prefix-here mine)))
-  (def box (retroid/container host (theirs :dir)))
-  (unless (box :user) (abort "%s" (retroid/launch-hint title)))
+  (def box (android/container host (theirs :dir)))
+  (unless (box :user) (abort "%s" (android/launch-hint title)))
   (def src (string host ":" (box :user)))
   (defn fetch [dest force?]
     (steamos/rsync-saves :fetch title host src dest :force? force?))
@@ -52,7 +52,7 @@
            force?)
     # RomM first, so a game it doesn't know stops this before the device is read.
     (let [entry ((steamos/romm-entries [title]) title)
-          scratch (path :cache "romm" "saves" (retroid/folder-name title))]
+          scratch (path :cache "romm" "saves" (android/folder-name title))]
       ($? rm -rf ,scratch)
       (do? $ mkdir -p ,scratch)
       # Into a dir I just emptied; nothing there to be newer.
@@ -66,7 +66,7 @@
 
 (defmain [_ host & games &opts force? [--force] direct? [--direct]]
   (when (or (nil? host) (empty? games)) (usage))
-  (retroid/root! host)
-  (def remotes (retroid/games host))
+  (android/root! host)
+  (def remotes (android/games host))
   (each game games
     (pull-game host game remotes force? direct?)))
