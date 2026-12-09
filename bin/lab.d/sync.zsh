@@ -54,7 +54,7 @@ case $host in
     if [[ $nas0 ]]; then
       # Update local backups
       rcp nas0.lan:/mnt/nas/backup/files/ /media/backup/nas0/apps/
-      rcp nas0.lan:~/files/ /media/backup/nas0/hlissner/
+      rcp nas0.lan:~/files/ /media/backup/nas0/hlissner/ --exclude=/media/games/roms/pc/
     else
       hey.error "Couldn't connect to nas0.lan"
     fi
