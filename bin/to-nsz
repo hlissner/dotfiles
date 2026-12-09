@@ -59,9 +59,13 @@ local -a keys=( ${keydir[2]:-~/.switch}/prod.keys(N) )
 # nix-shell's own TMPDIR may be long gone.
 [[ -d ${TMPDIR:-/tmp} ]] || unset TMPDIR
 # Not `out` or `name`: nix-shell exports both, and redeclaring one prints it.
-local f ext to stem tmp home
+local f to stem tmp home failed=0
 home=$(mktemp -d)
-trap 'rm -rf -- $home $tmp' EXIT
+cleanup() { rm -rf -- $home $tmp }
+trap cleanup EXIT
+# zsh runs that for an INT or a HUP, but not for a TERM, and an exit from
+# inside a trap doesn't count as one either.
+trap 'cleanup; exit 143' TERM
 
 # nsz reads its keys from ~/.switch/prod.keys and nowhere else, and won't even
 # print --help without them. So it gets a home of its own.
@@ -155,20 +159,25 @@ EOF
   exit 0
 fi
 
+# Before any of them costs me an hour.
 for f in "$@"; do
   [[ -f $f ]] || hey.abort "Not a file: $f"
+done
+for f in "$@"; do
+  stem=${f:t:r}
   # nsz goes by extension too, and only in lowercase.
-  ext=${f:e} stem=${f:t:r}
-  case ${decompress:+d}$ext in
+  case ${decompress:+d}${f:e} in
     nsp|xci) to=nsz ;;
     dnsz)    to=nsp ;;
     dxcz)    to=xci ;;
     *)
       hey.error "Not an ${${decompress:+nsz or xcz}:-nsp or xci}, skipping: $f"
+      failed=1
       continue ;;
   esac
   if [[ -e ${f:r}.$to && ! $force ]]; then
     hey.error "Exists, skipping (use -f): ${f:r}.$to"
+    failed=1
     continue
   fi
   hey.echo "$f -> ${f:r}.$to"
@@ -188,3 +197,4 @@ for f in "$@"; do
   mv -f -- "$tmp/$stem.$to" "${f:r}.$to"
   rm -rf -- "$tmp"
 done
+exit $failed
