@@ -1,4 +1,4 @@
-# test/nixos/modules/games/emulators.nix --- tests for modules/games/emulators.nix
+# test/nixos/modules/games/emulators.nix --- tests for modules/games/emulators/
 #
 # ES-DE launches whatever .so the XML names and RetroArch ships whatever `cores`
 # built, and nothing between them checks that they agree: the first sign of a
@@ -15,16 +15,19 @@ let
     n3ds.path = "/nas/roms/3ds";
     pico8.path = "/nas/roms/pico";
   };
-  on = evalConfig [{ modules.games.emulators = { enable = true; romsDir = "/nas/roms"; inherit systems; }; }];
-  esde = on.modules.games.emulators;
-  xml = on.home.file."${esde.dataDir}/custom_systems/es_systems.xml".text;
+  on = evalConfig [{ modules.games.emulators = {
+    enable = true; es-de.enable = true; romsDir = "/nas/roms"; inherit systems;
+  }; }];
+  emu = on.modules.games.emulators;
+  xmlOf = c: c.home.file."${c.modules.games.emulators.es-de.dataDir}/custom_systems/es_systems.xml".text;
+  xml = xmlOf on;
 
-  cores = map (s: s.core) (filter (s: s.command == null) (attrValues esde.systems));
+  cores = map (s: s.core) (filter (s: s.command == null) (attrValues emu.systems));
   soOf = c: "${replaceStrings ["-"] ["_"] pkgs.libretro.${c}.core}_libretro.so";
 in {
   testEveryCoreIsBuiltAndNamed = {
     expr = {
-      notBuilt = subtractLists esde.retroarch.cores cores;
+      notBuilt = subtractLists emu.retroarch.cores cores;
       notNamed = filter (c: !(hasInfix "%CORE_RETROARCH%/${soOf c} %ROM%" xml)) cores;
     };
     expected = { notBuilt = []; notNamed = []; };
@@ -33,7 +36,7 @@ in {
   # The NAS is {roms,bios}/SYS, and SYS is whatever the roms dir is called
   # (RomM's slug), not ES-DE's name for the system.
   testBiosMirrorsTheRomsDir = {
-    expr = { inherit (esde.systems.nes) path bios; dc = esde.systems.dreamcast.bios; };
+    expr = { inherit (emu.systems.nes) path bios; dc = emu.systems.dreamcast.bios; };
     expected = { path = "/nas/roms/nes"; bios = "/nas/bios/nes"; dc = "/nas/bios/dc"; };
   };
 
@@ -45,7 +48,7 @@ in {
       let wrapper = findFirst (p: p.name == "pico8") null on.user.packages;
       in {
         installed = wrapper != null;
-        runsFromBios = wrapper != null && hasInfix esde.systems.pico8.bios wrapper.text;
+        runsFromBios = wrapper != null && hasInfix emu.systems.pico8.bios wrapper.text;
         launched = hasInfix "%EMULATOR_PICO-8%" xml;
       };
     expected = { installed = true; runsFromBios = true; launched = true; };
@@ -55,11 +58,10 @@ in {
   testSwitchRunsCompressedDumps = {
     expr =
       let c = evalConfig [{ modules.games.emulators = {
-            enable = true; romsDir = "/nas/roms"; systems.switch = {};
+            enable = true; es-de.enable = true; romsDir = "/nas/roms"; systems.switch = {};
           }; }];
-          esde = c.modules.games.emulators;
       in {
-        listed = hasInfix " .nsz " c.home.file."${esde.dataDir}/custom_systems/es_systems.xml".text;
+        listed = hasInfix " .nsz " (xmlOf c);
         nightly = any (p: (p.pname or "") == "eden-nightly") c.user.packages;
       };
     expected = { listed = true; nightly = true; };

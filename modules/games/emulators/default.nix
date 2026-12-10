@@ -1,4 +1,4 @@
-# modules/games/emulators.nix
+# modules/games/emulators/default.nix
 #
 # I've got plenty on my retro backlog to keep me busy while modern AAA goes
 # silly.
@@ -8,123 +8,7 @@
 with lib;
 with self.lib;
 let cfg = config.modules.games.emulators;
-
-    # ES-DE's definitions (resources/systems/linux/es_systems.xml, 3.5.0), cut
-    # down to the command I want first.
-    dolphin = "%INJECT%=%BASENAME%.esprefix %EMULATOR_DOLPHIN% -b -e %ROM%";
-    table = {
-      arcade = {
-        fullname = "Arcade";
-        extensions = ".acgame .arcadedef .cmd .CMD .desktop .gam .GAM .lindbergh .neo .NEO .sh .7z .7Z .zip .ZIP";
-        core = "fbneo";
-      };
-      neogeo = {
-        fullname = "SNK Neo Geo";
-        extensions = ".neo .NEO .7z .7Z .zip .ZIP";
-        core = "fbneo";
-      };
-      dos = {
-        fullname = "DOS (PC)";
-        extensions = ".bat .BAT .com .COM .conf .CONF .cue .CUE .dosz .DOSZ .exe .EXE .img .IMG .iso .ISO .7z .7Z .zip .ZIP";
-        core = "dosbox-pure";
-      };
-      nes = {
-        fullname = "Nintendo Entertainment System";
-        extensions = ".3dsen .3DSEN .fds .FDS .nes .NES .unf .UNF .unif .UNIF .7z .7Z .zip .ZIP";
-        core = "mesen";
-      };
-      snes = {
-        fullname = "Nintendo SNES (Super Nintendo)";
-        extensions = ".bin .BIN .bml .BML .bs .BS .bsx .BSX .dx2 .DX2 .fig .FIG .gd3 .GD3 .gd7 .GD7 .mgd .MGD .sfc .SFC .smc .SMC .st .ST .swc .SWC .7z .7Z .zip .ZIP";
-        core = "snes9x";
-      };
-      genesis = {
-        fullname = "Sega Genesis";
-        extensions = ".32x .32X .68k .68K .bin .BIN .bms .BMS .chd .CHD .cue .CUE .gen .GEN .gg .GG .iso .ISO .m3u .M3U .md .MD .mdx .MDX .sg .SG .sgd .SGD .smd .SMD .sms .SMS .7z .7Z .zip .ZIP";
-        core = "genesis-plus-gx";
-      };
-      gba = {
-        fullname = "Nintendo Game Boy Advance";
-        extensions = ".agb .AGB .bin .BIN .cgb .CGB .dmg .DMG .gb .GB .gba .GBA .gbc .GBC .gbx .GBX .sgb .SGB .7z .7Z .zip .ZIP";
-        core = "mgba";
-      };
-      nds = {
-        fullname = "Nintendo DS";
-        extensions = ".app .APP .bin .BIN .nds .NDS .7z .7Z .zip .ZIP";
-        core = "melonds";
-      };
-      n3ds = {
-        fullname = "Nintendo 3DS";
-        extensions = ".3ds .3DS .3dsx .3DSX .app .APP .axf .AXF .cci .CCI .cxi .CXI .zcci .ZCCI .zcxi .ZCXI .z3dsx .Z3DSX .elf .ELF";
-        command = "%EMULATOR_AZAHAR% -f %ROM%";
-      };
-      n64 = {
-        fullname = "Nintendo 64";
-        extensions = ".AppImage .bin .BIN .d64 .D64 .desktop .n64 .N64 .ndd .NDD .sh .u1 .U1 .v64 .V64 .z64 .Z64 .7z .7Z .zip .ZIP";
-        core = "mupen64plus";
-      };
-      saturn = {
-        fullname = "Sega Saturn";
-        extensions = ".bin .BIN .ccd .CCD .chd .CHD .cue .CUE .iso .ISO .m3u .M3U .mds .MDS .toc .TOC .7z .7Z .zip .ZIP";
-        core = "beetle-saturn";
-      };
-      psx = {
-        fullname = "Sony PlayStation";
-        extensions = ".bin .BIN .cbn .CBN .ccd .CCD .chd .CHD .cue .CUE .ecm .ECM .exe .EXE .img .IMG .iso .ISO .m3u .M3U .mdf .MDF .mds .MDS .minipsf .MINIPSF .pbp .PBP .psexe .PSEXE .psf .PSF .toc .TOC .z .Z .znx .ZNX .7z .7Z .zip .ZIP";
-        core = "beetle-psx-hw";
-      };
-      psp = {
-        fullname = "Sony PlayStation Portable";
-        extensions = ".chd .CHD .cso .CSO .elf .ELF .iso .ISO .pbp .PBP .prx .PRX .7z .7Z .zip .ZIP";
-        core = "ppsspp";
-      };
-      dreamcast = {
-        fullname = "Sega Dreamcast";
-        extensions = ".cdi .CDI .chd .CHD .cue .CUE .dat .DAT .elf .ELF .gdi .GDI .iso .ISO .lst .LST .m3u .M3U .7z .7Z .zip .ZIP";
-        core = "flycast";
-      };
-      ps2 = {
-        fullname = "Sony PlayStation 2";
-        extensions = ".bin .BIN .chd .CHD .ciso .CISO .cso .CSO .desktop .dump .DUMP .elf .ELF .gz .GZ .m3u .M3U .mdf .MDF .img .IMG .iso .ISO .isz .ISZ .ngr .NRG .zso .ZSO";
-        command = "%EMULATOR_PCSX2% -batch -fullscreen %ROM%";
-      };
-      ps3 = {
-        fullname = "Sony PlayStation 3";
-        extensions = ".desktop .iso .ISO .ps3 .PS3 .ps3dir .PS3DIR";
-        command = "%EMULATOR_RPCS3% --no-gui %ROM%";
-      };
-      gc = {
-        fullname = "Nintendo GameCube";
-        extensions = ".ciso .CISO .dff .DFF .dol .DOL .elf .ELF .gcm .GCM .gcz .GCZ .iso .ISO .json .JSON .m3u .M3U .rvz .RVZ .tgc .TGC .wad .WAD .wbfs .WBFS .wia .WIA .7z .7Z .zip .ZIP";
-        command = dolphin;
-      };
-      wii = {
-        fullname = "Nintendo Wii";
-        extensions = ".ciso .CISO .dff .DFF .dol .DOL .elf .ELF .gcm .GCM .gcz .GCZ .iso .ISO .json .JSON .m3u .M3U .rvz .RVZ .tgc .TGC .wad .WAD .wbfs .WBFS .wia .WIA .7z .7Z .zip .ZIP";
-        command = dolphin;
-      };
-      xbox = {
-        fullname = "Microsoft Xbox";
-        extensions = ".iso .ISO .xiso .XISO";
-        command = "%INJECT%=%BASENAME%.esprefix %EMULATOR_XEMU% -dvd_path %ROM%";
-      };
-      psvita = {
-        fullname = "Sony PlayStation Vita";
-        extensions = ".zip .ZIP";
-        command = "%EMULATOR_VITA3K% %ROM%";
-      };
-      switch = {
-        fullname = "Nintendo Switch";
-        # ES-DE's list, plus the compressed pair. See packages/eden-nightly.nix.
-        extensions = ".nca .NCA .nro .NRO .nso .NSO .nsp .NSP .nsz .NSZ .xci .XCI .xcz .XCZ";
-        command = "%EMULATOR_EDEN% -f -g %ROM%";
-      };
-      pico8 = {
-        fullname = "PICO-8 Fantasy Console";
-        extensions = ".p8 .P8 .png .PNG";
-        command = "%EMULATOR_PICO-8% -root_path %GAMEDIR% -run %ROM%";
-      };
-    };
+    table = import ./_systems.nix;
 
     # PICO-8 is paid and not in nixpkgs. Engine lives on my NAS instead (zipped,
     # because RomM's firmware dirs are flat), and needs patching to work in
@@ -197,7 +81,9 @@ let cfg = config.modules.games.emulators;
         exec "$v3k" "$@"
       '';
 
-    # %EMULATOR_X% -> the package whose binary ES-DE's find rules look for.
+    # %EMULATOR_X% -> the package with that binary. The commands are in ES-DE's
+    # syntax whether or not ES-DE is what runs them; here they only say which
+    # standalones a system wants.
     emulators = {
       PCSX2 = pkgs.pcsx2;
       RPCS3 = pkgs.rpcs3;
@@ -208,39 +94,14 @@ let cfg = config.modules.games.emulators;
       // optionalAttrs (cfg.systems ? xbox) { XEMU = xemu; }
       // optionalAttrs (cfg.systems ? psvita) { VITA3K = vita3k; };
 
-    soOf = c: "${replaceStrings ["-"] ["_"] pkgs.libretro.${c}.core}_libretro.so";
-    commandOf = s:
-      if s.command != null then s.command
-      else "%EMULATOR_RETROARCH% -f -L %CORE_RETROARCH%/${soOf s.core} %ROM%";
     emulatorsOf = cmd:
       map head (filter isList (split "%EMULATOR_([A-Z0-9-]+)%" cmd));
 
-    systems = mapAttrs (name: s: s // { command = commandOf s; }) cfg.systems;
     cores = unique (map (s: s.core) (filter (s: s.command == null) (attrValues cfg.systems)));
-    used = unique (filter (e: e != "RETROARCH") (concatMap (s: emulatorsOf s.command) (attrValues systems)));
+    used = unique (filter (e: e != "RETROARCH")
+      (concatMap (s: emulatorsOf s.command) (filter (s: s.command != null) (attrValues cfg.systems))));
     # Known ones only, so an unknown one is the assertion's to report.
     standalones = map (e: emulators.${e}) (filter (e: emulators ? ${e}) used);
-
-    systemXml = name: s: ''
-      <system>
-        <name>${name}</name>
-        <fullname>${escapeXML table.${name}.fullname}</fullname>
-        <path>${escapeXML s.path}</path>
-        <extension>${table.${name}.extensions}</extension>
-        <command>${escapeXML s.command}</command>
-        <platform>${name}</platform>
-        <theme>${name}</theme>
-      </system>
-    '';
-
-    # ES-DE is an XWayland window, so it gets steam input, but emulators open in
-    # native Wayland windows, so Steam doesn't propagate steam input
-    # (controllers) to them.
-    esde = mkWrapper self.packages.es-de ''
-      wrapProgram $out/bin/es-de \
-        --set ESDE_APPDATA_DIR "${cfg.dataDir}" \
-        --run '[ -n "$SteamGameId" ] && unset WAYLAND_DISPLAY'
-    '';
 
     retroarch =
       let rCfg = cfg.retroarch;
@@ -259,7 +120,6 @@ let cfg = config.modules.games.emulators;
 in {
   options.modules.games.emulators = with types; {
     enable = mkBoolOpt false;
-    dataDir = mkOpt str "${config.home.dataDir}/es-de";
     romsDir = mkOpt str "";
     biosDir = mkOpt str "";
     # From ES-DE's system names; an empty attrset takes the defaults
@@ -292,6 +152,8 @@ in {
         "snes9x"
       ];
       settings = mkOpt (attrsOf (oneOf [ str bool int float ])) {};
+      # Read-only in spirit: for a frontend that needs to know where the cores are.
+      package = mkOpt package retroarch;
     };
   };
 
@@ -304,7 +166,7 @@ in {
           message = "modules.games.emulators: no package for emulator(s): ${toString (filter (e: !(emulators ? ${e})) used)}"; }
       ];
 
-      user.packages = [ esde ] ++ standalones
+      user.packages = standalones
         ++ optional (cfg.systems ? psvita) (mkLauncherEntry "Vita3K" {
           description = "PlayStation Vita emulator";
           icon = "${pkgs.vita3k}/share/icons/hicolor/scalable/apps/org.vita3k.vita3k.svg";
@@ -312,13 +174,6 @@ in {
           categories = [ "Game" "Emulator" ];
         });
       services.udev.packages = standalones;
-
-      home.file."${cfg.dataDir}/custom_systems/es_systems.xml".text = ''
-        <?xml version="1.0"?>
-        <systemList>
-          <loadExclusive/>
-        ${concatStrings (mapAttrsToList systemXml systems)}</systemList>
-      '';
 
       # Each standalones has its own opinions on where BIOSes live. Only link
       # plain read-only files; otherwise, it needs to be installed through a GUI
@@ -340,19 +195,8 @@ in {
     }
 
     (mkIf cfg.retroarch.enable {
-      user.packages = [ retroarch ];
+      user.packages = [ cfg.retroarch.package ];
       modules.games.emulators.retroarch.cores = cores;
-
-      home.file."${cfg.dataDir}/custom_systems/es_find_rules.xml".text = ''
-        <?xml version="1.0"?>
-        <ruleList>
-          <core name="RETROARCH">
-            <rule type="corepath">
-              <entry>${retroarch}/lib/retroarch/cores</entry>
-            </rule>
-          </core>
-        </ruleList>
-      '';
     })
   ]);
 }

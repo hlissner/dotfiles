@@ -187,7 +187,6 @@ with builtins;
     #   };
     #   emulators = {
     #     enable = false;
-    #     dataDir = "${config.home.dataDir}/es-de";
     #     romsDir = "";             # or systems.NAME.path, per system
     #     biosDir = "";             # RetroArch's flat system dir; per system, bios/NAME beside roms/
     #     systems = {               # ES-DE's names; {} takes the defaults
@@ -199,6 +198,10 @@ with builtins;
     #       enable = false;
     #       cores = [];             # on top of what systems.* ask for
     #       settings = {};          # retroarch.cfg
+    #     };
+    #     es-de = {
+    #       enable = false;
+    #       dataDir = "${config.home.dataDir}/es-de";
     #     };
     #   };
     # };

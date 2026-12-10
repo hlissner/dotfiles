@@ -167,8 +167,9 @@ with builtins;
           media = [ "covers" "backcovers" "screenshots" ];
       in optionalAttrs games.enable (
            genAttrs' [ "prod.keys" "title.keys" ] (f:
-             nameValuePair "eden/keys/${f}" "${games.systems.switch.bios}/${f}")
-           // listToAttrs (concatMap
+             nameValuePair "eden/keys/${f}" "${games.systems.switch.bios}/${f}"))
+         // optionalAttrs (games.enable && games.es-de.enable) (
+           listToAttrs (concatMap
                 (sys: map (m: nameValuePair "es-de/downloaded_media/${sys}/${m}"
                                             "${games.systems.${sys}.path}/${m}")
                           media)
