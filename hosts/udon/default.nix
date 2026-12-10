@@ -107,6 +107,7 @@ with builtins;
         let nas = "/media/nas/media/games";
         in {
           enable = true;
+          rommix.enable = true;
           romsDir = "${nas}/roms";
           biosDir = "${nas}/bios-retroarch";
           systems = {

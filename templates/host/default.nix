@@ -203,6 +203,10 @@ with builtins;
     #       enable = false;
     #       dataDir = "${config.home.dataDir}/es-de";
     #     };
+    #     rommix = {
+    #       enable = false;
+    #       romsDir = "${config.home.dir}/games";   # never under romsDir above
+    #     };
     #   };
     # };
 
