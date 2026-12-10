@@ -34,16 +34,42 @@
 (defn trap [handler &opt sig]
   (array/push *exit-handlers* [handler sig]))
 
+(defn- proc-id [pid]
+  (when-let [stat (try (slurp (string "/proc/" pid "/stat")) ([_] nil))]
+    # comm may hold spaces and parens, so count fields from the last ")".
+    (string pid " " (get (string/split " " (last (string/split ")" stat))) 20))))
+
+(defn- lock-held? [file]
+  (when-let [id  (try (string/trim (slurp file)) ([_] nil))
+             pid (scan-number (first (string/split " " id)))]
+    (= id (proc-id pid))))
+
+(defn- lock-acquire [file]
+  (def me (proc-id (os/getpid)))
+  (def tmp (string file "." (os/getpid)))
+  (os/mkdir (path/dirname file))
+  (spit tmp me)
+  # A hard link either lands whole or not at all, so nobody ever reads a
+  # half-written lock and mistakes it for an abandoned one.
+  (defer (os/rm tmp)
+    (while (not (try (do (os/link tmp file) true) ([_] false)))
+      (if (lock-held? file)
+        (os/sleep 0.25)
+        # Its owner died without cleaning up (SIGKILL, or a signal landing
+        # before the trap below was armed).
+        (try (os/rm file) ([_] nil)))))
+  me)
+
+(defn- lock-release [file me]
+  (when (= me (try (string (slurp file)) ([_] nil)))
+    (os/rm file)))
+
 (defmacro os/with-lock [file & body]
-  (with-syms [$file]
-    ~(let [,$file ,file]
-       (log 3 "Locking with %s" ,$file)
-       (while (os/stat ,$file :mode)
-         (os/sleep 0.25))
-       (os/mkdir (,path/dirname ,$file))
-       (spit ,$file "")
-       (os/touch ,$file)
-       (,trap (fn [&] (os/rm ,$file)) :exit)
+  (with-syms [$file $me]
+    ~(let [,$file ,file
+           _ (log 3 "Locking with %s" ,$file)
+           ,$me (,lock-acquire ,$file)]
+       (,trap (fn [&] (,lock-release ,$file ,$me)) :exit)
        ,;body)))
 
 # Where a script's own arguments start, and my path walk stops.

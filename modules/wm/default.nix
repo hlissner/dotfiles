@@ -129,9 +129,14 @@ in {
 
         # Trigger `hey hook on-{suspend,wakeup}` hooks as user.
         systemd.services.hey-sleep-hook =
-          let run = hook: ''
+          let timeout = 15;
+              # RuntimeMaxSec, because killing systemd-run --wait only kills the
+              # waiting; the unit it started lived on, and four days of those
+              # piled up behind a stale hook.lock before I noticed.
+              run = hook: ''
                 ${pkgs.systemd}/bin/systemd-run --machine=${config.user.name}@.host \
                   --user --pipe --wait --collect --quiet \
+                  --property=RuntimeMaxSec=${toString timeout} \
                   ${config.hey.bin} hook -f ${hook} || true
               '';
           in {
@@ -146,8 +151,8 @@ in {
               Type = "oneshot";
               RemainAfterExit = true;
               # systemd-run --wait blocks; a wedged hook must not hold the lid.
-              TimeoutStartSec = 15;
-              TimeoutStopSec = 15;
+              TimeoutStartSec = timeout;
+              TimeoutStopSec = timeout;
             };
           };
       }

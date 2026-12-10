@@ -82,3 +82,36 @@
           @["a/10-on-x.janet" "z/20-on-x.zsh" "z/on-x.zsh" "a/on-x"])
     # An absent directory (an area with no hooks/ yet) is just empty.
     (test (handlers [(hey/path/join scratch "nope")] "on-x") @[])))
+
+# os/with-lock's innards. The macro itself only lets go at exit, so these drive
+# the halves it's made of.
+(def- hey-env (require "hey"))
+(def- proc-id (get-in hey-env ['proc-id :value]))
+(def- lock-held? (get-in hey-env ['lock-held? :value]))
+(def- lock-acquire (get-in hey-env ['lock-acquire :value]))
+(def- lock-release (get-in hey-env ['lock-release :value]))
+
+(deftest hook/lock
+  (let [lock (hey/path/join scratch "hook.lock")
+        me   (proc-id (os/getpid))
+        init (proc-id 1)
+        dead "4194999 1"]
+    (test (lock-held? lock) nil)             # no file
+    (spit lock init)
+    (test (lock-held? lock) true)
+    # Same pid, different start time: a recycled number isn't the holder.
+    (spit lock "1 0")
+    (test (lock-held? lock) false)
+    # What sat in /run/user/1000/hey from Dec 6 to Dec 10: an empty file whose
+    # owner was long gone. Then the same thing with a pid in it.
+    (each corpse ["" dead "not a pid"]
+      (spit lock corpse)
+      (test (= me (lock-acquire lock)) true)
+      (test (= me (string (slurp lock))) true)
+      (test (os/stat (string lock "." (os/getpid)) :mode) nil)
+      (lock-release lock me)
+      (test (os/stat lock :mode) nil))
+    # Not mine to remove.
+    (spit lock init)
+    (lock-release lock me)
+    (test (= init (string (slurp lock))) true)))
