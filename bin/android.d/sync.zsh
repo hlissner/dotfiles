@@ -185,6 +185,10 @@ local -a apps=(
   'com.droiddeck.launcher|*||^DroidDeck-[0-9.]+\.apk$'
   # Another made-up id.
   'dev.eden.eden_emulator.nightly|*|dev.eden.eden_nightly'
+  # Eden Duo, a fork that puts a per-game companion on the second screen, or
+  # beside the game where there's only the one. Its gradle still claims
+  # Eden's id; the APK doesn't.
+  'dev.igawa6.edenduo|*Duo*|igawa6/eden-duo'
   'org.azahar_emu.azahar|*Duo*|||pre'
   # Azahar RF, beside it: a fork under an id of its own, which has only ever
   # made prereleases.
@@ -197,6 +201,9 @@ local -a apps=(
   # Not an emulator either, by its own account: recompiles a Switch dump into
   # an app. The id is its upstream's (nxnative) with a suffix, not its own.
   'dev.nxnative.android.peanuts|*|igawa6/peanuts-native'
+  # Nor this: a launcher for ports that were recompiled, decompiled or built
+  # from source, which fetches them itself.
+  'io.github.kalasyan.recompa|*|kalasyan/recompa'
   # Not an emulator: gives each of the Duo's panels its own white point, since
   # no two of them left the factory agreeing on one.
   'com.duotune|*Duo*|NouraWhyNot/DuoTune||pre'
