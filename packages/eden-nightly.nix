@@ -10,7 +10,7 @@
 
 let # From https://git.eden-emu.dev/eden-ci/nightly/releases. GitHub's
     # Eden-CI/Nightly has been DMCA'd since 2026-03.
-    tag = "v1795491592.b5d668560b";
+    tag = "v1797065992.e6bedeeef9";
     rev = lib.last (lib.splitString "." tag);
 
     # REVIEW: Six libarchive-format tests abort on nixpkgs d4f25a3, and nothing
@@ -22,11 +22,11 @@ let # From https://git.eden-emu.dev/eden-ci/nightly/releases. GitHub's
     });
 in stdenvNoCC.mkDerivation {
   pname = "eden-nightly";
-  version = "0.2.1-unstable-2026-11-24";
+  version = "0.2.1-unstable-2026-12-12";
 
   src = fetchurl {
     url = "https://nightly.eden-emu.dev/${tag}/Eden-Linux-${rev}-amd64-gcc-standard.AppImage";
-    hash = "sha256-nu45TJU2mL5tnsSvAnz3aW0YetBKiEVXGDlvq5PdNc8=";
+    hash = "sha256-NNmnJKqOKgTC3l3Vezy1YZqMNcgMsWm0OqkpImZ5r34=";
   };
 
   nativeBuildInputs = [ makeWrapper dwarfs' ];
