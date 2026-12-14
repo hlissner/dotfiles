@@ -112,6 +112,14 @@ in {
     extensions = ".nca .NCA .nro .NRO .nso .NSO .nsp .NSP .nsz .NSZ .xci .XCI .xcz .XCZ";
     command = "%EMULATOR_EDEN% -f -g %ROM%";
   };
+  # Not one of ES-DE's (as of 3.5.0), so it borrows the Switch's theme and
+  # scraper platform, and ./es-de.nix has to say where Lichii is.
+  switch2 = {
+    fullname = "Nintendo Switch 2";
+    alias = "switch";
+    extensions = ".nca .NCA .nro .NRO .nso .NSO .nsp .NSP .nsz .NSZ .xci .XCI .xcz .XCZ";
+    command = "%EMULATOR_LICHII% -f -g %ROM%";
+  };
   pico8 = {
     fullname = "PICO-8 Fantasy Console";
     extensions = ".p8 .P8 .png .PNG";

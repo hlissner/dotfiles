@@ -11,6 +11,7 @@ with lib;
 with self.lib;
 let cfg = config.modules.games.emulators.rommix;
     library = config.modules.games.emulators.romsDir;
+    switch2 = config.modules.games.emulators.systems ? switch2;
 
     # Settings, credentials and logs. The ROM folder is always $ROMMIX_HOME/roms,
     # with no setting of its own, hence the link below.
@@ -23,7 +24,18 @@ let cfg = config.modules.games.emulators.rommix;
       wrapProgram $out/bin/rommix \
         --set ROMMIX_HOME "${root}" \
         --run 'mkdir -p "${cfg.romsDir}"' \
-        --run 'if [ -n "$SteamGameId" ]; then unset WAYLAND_DISPLAY; set -- --ozone-platform=x11 "$@"; fi'
+        --run 'if [ -n "$SteamGameId" ]; then unset WAYLAND_DISPLAY; set -- --ozone-platform=x11 "$@"; fi' \
+        ${optionalString switch2 "--prefix PATH : ${eglantine}/bin"}
+    '';
+
+    # Its registry (0.27.0) has one Switch 2 emulator, Eglantine, and no way to
+    # add another. Lichii is Eglantine's fork: same flags, same NAND tree. So
+    # here it answers to its parent's name, and so does its data dir (below),
+    # or RomMix syncs saves out of a folder nothing writes to. It'll only ever
+    # hand over a .nup, mind.
+    eglantine = pkgs.runCommand "eglantine-is-lichii" {} ''
+      mkdir -p $out/bin
+      ln -s ${getExe self.packages.lichii} $out/bin/eglantine
     '';
 in {
   options.modules.games.emulators.rommix = with types; {
@@ -40,6 +52,7 @@ in {
 
     user.packages = [ rommix ];
 
-    home.dataLink."rommix/roms" = cfg.romsDir;
+    home.dataLink = { "rommix/roms" = cfg.romsDir; }
+      // optionalAttrs switch2 { "eglantine" = "${config.home.dataDir}/lichii"; };
   };
 }

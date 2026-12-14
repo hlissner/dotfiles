@@ -89,6 +89,7 @@ let cfg = config.modules.games.emulators;
       RPCS3 = pkgs.rpcs3;
       DOLPHIN = pkgs.dolphin-emu;
       EDEN = self.packages.eden-nightly;
+      LICHII = self.packages.lichii;
       AZAHAR = pkgs.azahar;
     } // optionalAttrs (cfg.systems ? pico8) { "PICO-8" = pico8; }
       // optionalAttrs (cfg.systems ? xbox) { XEMU = xemu; }

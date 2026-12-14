@@ -24,8 +24,8 @@ let emu = config.modules.games.emulators;
         <path>${escapeXML s.path}</path>
         <extension>${table.${name}.extensions}</extension>
         <command>${escapeXML (commandOf s)}</command>
-        <platform>${name}</platform>
-        <theme>${name}</theme>
+        <platform>${table.${name}.alias or name}</platform>
+        <theme>${table.${name}.alias or name}</theme>
       </system>
     '';
 
@@ -53,19 +53,25 @@ in {
           <loadExclusive/>
         ${concatStrings (mapAttrsToList systemXml emu.systems)}</systemList>
       '';
-    }
 
-    (mkIf emu.retroarch.enable {
+      # These add to ES-DE's own rules, so only what it can't find by itself:
+      # RetroArch's cores (in the store), and emulators it's never heard of.
       home.file."${cfg.dataDir}/custom_systems/es_find_rules.xml".text = ''
         <?xml version="1.0"?>
         <ruleList>
+          <emulator name="LICHII">
+            <rule type="systempath">
+              <entry>lichii</entry>
+            </rule>
+          </emulator>
+        ${optionalString emu.retroarch.enable ''
           <core name="RETROARCH">
             <rule type="corepath">
               <entry>${emu.retroarch.package}/lib/retroarch/cores</entry>
             </rule>
           </core>
-        </ruleList>
+        ''}</ruleList>
       '';
-    })
+    }
   ]);
 }

@@ -67,6 +67,23 @@ in {
     expected = { listed = true; nightly = true; };
   };
 
+  # ES-DE has no Switch 2 and no idea what a Lichii is: without the find rule
+  # the launch fails, and without the alias the system has no theme.
+  testSwitch2BorrowsFromTheSwitch = {
+    expr =
+      let c = evalConfig [{ modules.games.emulators = {
+            enable = true; es-de.enable = true; romsDir = "/nas/roms"; systems.switch2 = {};
+          }; }];
+          rules = c.home.file."${c.modules.games.emulators.es-de.dataDir}/custom_systems/es_find_rules.xml".text;
+      in {
+        installed = any (p: (p.pname or "") == "lichii") c.user.packages;
+        found = hasInfix ''<emulator name="LICHII">'' rules;
+        themed = hasInfix "<theme>switch</theme>" (xmlOf c);
+        path = hasInfix "<path>/nas/roms/switch2</path>" (xmlOf c);
+      };
+    expected = { installed = true; found = true; themed = true; path = true; };
+  };
+
   # A typo in a command's %EMULATOR_X% is otherwise a launch-time error.
   # Asserted by count against the good case, never by message.
   testUnknownEmulatorFailsAnAssertion = {
@@ -78,5 +95,24 @@ in {
           failing = c: length (filter (a: !a.assertion) c.assertions);
       in failing c > failing on;
     expected = true;
+  };
+
+  # RomMix only knows Eglantine, so Lichii has to be on its PATH under that
+  # name, and Lichii's saves where it expects Eglantine's.
+  testRomMixTakesLichiiForEglantine = {
+    expr =
+      let eval = systems: evalConfig [{ modules.games.emulators = {
+            enable = true; rommix.enable = true; romsDir = "/nas/roms"; inherit systems;
+          }; }];
+          shimmed = c: any (p: hasInfix "eglantine-is-lichii" (p.buildCommand or "")) c.user.packages;
+          linked = c: c.home.dataLink ? eglantine;
+          with2 = eval { switch2 = {}; };
+          without = eval { switch = {}; };
+      in {
+        shim = shimmed with2;
+        saves = hasSuffix "/lichii" (with2.home.dataLink.eglantine or "");
+        otherwise = shimmed without || linked without;
+      };
+    expected = { shim = true; saves = true; otherwise = false; };
   };
 }
