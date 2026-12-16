@@ -99,8 +99,8 @@
 #   5. From here: `hey .android sync HOST`.
 #
 #   Leaves a watcher behind that turns on airplane mode and the battery saver
-#   once its screen has been off for five minutes (and little-to-no Wi-Fi
-#   traffic). Turns both back off when the screen turns on. An ssh session
+#   once all its screens have been off for five minutes (and little-to-no Wi-Fi
+#   traffic). Turns both back off when one turns on. An ssh session
 #   keeps the thing awake (and the watcher off) by itself, for as long as it
 #   lasts and 90 seconds after; use `hey .android wakelock --on HOST` to keep
 #   it awake with nobody logged in.
@@ -484,12 +484,16 @@ PATH=/system/bin
 mine=/data/local/hey/airplane.mine
 saver=/data/local/hey/saver.mine
 since= bytes= slept=
-# Nothing but builtins while the screen is on, and frozen with everything
+# Nothing but builtins while the screen(s) are on, and frozen with everything
 # else while the thing is suspended, so it costs nothing to leave running.
 while sleep 5; do
+  off=
+  for f in /sys/class/backlight/*/bl_power; do
+    read p 2>/dev/null <$f && [ "$off" != 0 ] && off=$p
+  done
   # No such node is no way to tell on from off, and a screen I take for off
   # forever is airplane mode forever, sshd and all. So no watcher at all.
-  read off </sys/class/backlight/panel0-backlight/bl_power || exit
+  [ -n "$off" ] || exit
   if [ "$off" = 0 ]; then
     since= slept=
     # Only what I turned on: either one set by hand is none of my business.
