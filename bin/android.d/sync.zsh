@@ -40,6 +40,12 @@
 #      Obtainium named as its installer, which is what lets Obtainium update
 #      it later without asking.
 #
+#      On a Duo, Better Dual Screen Assistant too, the same way, and starts
+#      it if it isn't running. Started, it's enabled: it grants itself what
+#      it needs, puts the stock assistant to sleep and takes over the Dual
+#      Screen key, until I tell it otherwise in its own settings. It comes
+#      back by itself after a reboot.
+#
 #   4. On a Duo, leaves the latest Turnip driver for its Adreno 722 in
 #      Download/drivers/ on the card, still zipped: picking it is each
 #      emulator's own business, as is clearing out the ones before it.
@@ -53,9 +59,9 @@
 #
 #   7. Flicks a few switches in Settings: charging stops at 80% and keeps to 5V,
 #      and five minutes into standby everything in the background is killed, bar
-#      Obtainium and Argosy. The screen goes dark after two minutes, to no
-#      screen saver, the theme is the dark one, and Location and the Floating
-#      Icon are off.
+#      Obtainium, Argosy and (on a Duo) that assistant. The screen goes dark
+#      after two minutes, to no screen saver, the theme is the dark one, and
+#      Location and the Floating Icon are off.
 #
 #   8. Has Obtainium track the apps in the table below and every emulator in
 #      the Emulation Pack (and the nightlies only its source lists),
@@ -73,7 +79,7 @@
 #       and in RetroArch.
 #
 #   GitHub allows 60 unauthenticated API requests an hour and a run spends one
-#   for each of the two it installs (three on a Duo). $GITHUB_TOKEN, if set,
+#   for each of the two it installs (four on a Duo). $GITHUB_TOKEN, if set,
 #   lifts that.
 #
 # SETUP:
@@ -122,6 +128,7 @@ pack=https://raw.githubusercontent.com/RJNY/Obtainium-Emulation-Pack/main
 obtainium=dev.imranr.obtainium
 retroarch=com.retroarch.aarch64
 argosy=com.nendo.argosy
+bdsa=com.stormpanda.betterdualscreenassistant
 turnip=sherft2607/turnip-adreno722-duo
 # Silk Pod, Cocoon's theme store, and the one pack of its I'm after. No Cocoon
 # on these; its site's Download button asks the same of the same place.
@@ -146,11 +153,15 @@ hey=Download/hey  # on the card; the launcher below spells it out again
 #   ahead of its releases, and for a project that has yet to make one.
 #
 # The same package twice is fine so long as no model matches both.
-local -a installs=( $obtainium $argosy )
+local -a installs=( $obtainium $argosy $bdsa )
 local -a apps=(
   # First, or there'd be no installer to name for the rest.
   "$obtainium|*|ImranR98/Obtainium|arm64-v8a-release"
   "$argosy|*|||pre"
+  # Better Dual Screen Assistant, in place of Retroid's own. Not an emulator,
+  # and nothing the pack has heard of. One of $installs, but only a Duo has
+  # a row for it.
+  "$bdsa|*Duo*|stormpanda/better-dual-screen-assistant"
   # The front-end. Argosy is only here to fetch from RomM now.
   'app.gamenative|*||!legacy|pre'
   # A front-end by the pack's reckoning, not an emulator, so never offered.
@@ -301,7 +312,7 @@ function resolve {  # SPEC
 function fetch {  # SPEC
   (( $+apks[$1] )) && return
   local url file pkg=${1%%|*}
-  # Both of $installs live on GitHub. One of the pack's HTML sources would
+  # All of $installs live on GitHub. One of the pack's HTML sources would
   # want Obtainium's scraper redone here.
   url=$(github-apk $entries[$1])
   [[ $url ]] || { hey.error "$pkg: couldn't find its latest APK"; return 1 }
@@ -848,6 +859,19 @@ for host in $hosts; do
     fi
   fi
 
+  # Running is all there is to enabling it: replacing the stock assistant is
+  # its default, and it grants itself the rest through Retroid's root binder.
+  # It starts itself at boot, but not before its first launch. Only when it
+  # isn't running at all, so one I've switched off in its settings stays off.
+  if [[ $model == *Duo* ]]; then
+    hey.echo "Dual Screen Assistant"
+    if installed $bdsa && [[ $(dev "dumpsys activity services $bdsa") != *ServiceRecord* ]]; then
+      hey.echo -c green "  starts $bdsa"
+      [[ ${HEYDRYRUN:-} ]] || dev "am start-foreground-service -n $bdsa/.service.AssistantForegroundService" >/dev/null \
+        || fail "Couldn't start it"
+    fi
+  fi
+
   # Only if the folder's missing, never brought up to date: what's in it is
   # mine to rename and throw out, and Argosy's tiles point at the files.
   hey.echo "Icons"
@@ -881,6 +905,8 @@ for host in $hosts; do
   hey.echo "Settings"
   local -a sys=( ${(f)"$(dev "for n in system secure; do settings list \$n | sed \"s/^/\$n /\"; done")"} )
   local -a spared=( ${(s:,:)${${(M)sys:#system auto_clean_ignored_packages=*}#*=}} $obtainium $argosy )
+  # Its helper would only raise it from the dead again, five minutes later.
+  [[ $model == *Duo* ]] && spared+=( $bdsa )
   for space key value in \
       system percent_80_charge_limit 1 \
       system charging_limit_power_limit 1 \
