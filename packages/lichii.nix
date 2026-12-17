@@ -12,13 +12,13 @@
 
 appimageTools.wrapType2 rec {
   pname = "lichii";
-  version = "650";
+  version = "715";
 
   # A numbered build, not the `nightly` tag: that one's assets are replaced in
   # place, and the hash with them.
   src = fetchurl {
     url = "https://github.com/zortos293/Lichii/releases/download/build-${version}/lichii-linux-x86_64.AppImage";
-    hash = "sha256-yzknskX5+djwMN3mBVlC3k0UoR8WJCoxX46eHd3INZ4=";
+    hash = "sha256-2gsx94nE+icbxTvgiqFaaEQsx9xjNoHiggjpdf3oDZQ=";
   };
 
   extraInstallCommands =
