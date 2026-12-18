@@ -12,4 +12,8 @@ mkIf (elem "vr" config.modules.profiles.hardware) {
     enable = true;
     openFirewall = true;
   };
+
+  # ALVR registers its driver from outside Steam's sandbox, and SteamVR looks
+  # for it from inside.
+  modules.games.steam.dirs = map (n: "${config.home.configDir}/${n}") [ "openvr" "alvr" ];
 }

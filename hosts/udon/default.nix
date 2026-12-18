@@ -89,6 +89,11 @@ with builtins;
       steam = {
         enable = true;
         libraryDir = "/media/data/SteamLibrary";
+        # ~/games, and the NAS half of what it links to.
+        dirs = [
+          "/media/data/games"
+          "/media/nas/media/games"
+        ];
       };
       doom = {
         enable = true;
@@ -156,6 +161,8 @@ with builtins;
 
   ## local config
   config = { pkgs, config, ... }: {
+    modules.games.steam.dirs = [ "${config.home.dir}/games" ];
+
     # For hosts/pi, which has 1GB and no business compiling anything.
     boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
 

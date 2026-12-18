@@ -5,13 +5,92 @@
 with lib;
 with self.lib;
 let cfg = config.modules.games.steam;
+    home = config.home;
+
+    # Where a game's idea of ~/.config, ~/.local and ~/.cache ends up instead
+    # of mine.
+    jailDir = "${home.fakeDir}/.steam";
+
+    # A dir under another listed dir is already in. Saves the bwrap line from
+    # naming every roms/SYS on the NAS.
+    dirs = filter (d: d != "" && !any (p: p != d && hasPrefix "${p}/" d) cfg.dirs)
+                  (unique cfg.dirs);
+
+    # Everything else on the session bus is a way out; systemd's `StartUnit`
+    # alone would make the rest of this pointless.
+    busNames = [
+      "com.feralinteractive.GameMode"
+      "org.freedesktop.Notifications"
+      "org.freedesktop.ScreenSaver"
+      "org.freedesktop.portal.Desktop"
+      "org.kde.StatusNotifierWatcher"
+    ];
+
+    # Proton is a compatibility layer, not a sandbox: Z: is / and a Windows
+    # binary can make Linux syscalls. So Steam's own bwrap (which binds every
+    # top-level dir straight through) gets my home, /media, the runtime dir and
+    # the session bus taken back out of it, bar what's listed. This won't stop
+    # anything from stealing my Steam session or poking around the LAN.
+    jail = ''
+      rt=$XDG_RUNTIME_DIR
+      mkdir -p ${jailDir}/{config,local,cache} ${home.cacheDir}/nvidia
+      # bwrap is told to stay in $PWD, which likely no longer exists in there.
+      cd ${home.fakeDir}
+
+      # The proxy lives for as long as something holds the other end of this
+      # pipe, i.e. until the last process in the sandbox is gone.
+      exec {bus}< <(
+        ${pkgs.xdg-dbus-proxy}/bin/xdg-dbus-proxy --fd=3 3>&1 >&2 \
+          "''${DBUS_SESSION_BUS_ADDRESS:-unix:path=$rt/bus}" "$rt/steam-bus.$$" --filter \
+          --own='com.steampowered.*' ${concatMapStringsSep " " (n: "--talk=${n}") busNames}
+        rm -f "$rt/steam-bus.$$")
+      read -rN1 -u $bus
+
+      jail=(
+        # Or /proc/PID/root of anything else of mine is a door back out. gamemode
+        # registers by pidfd, so it doesn't mind.
+        --unshare-pid
+        --sync-fd $bus
+        --tmpfs /home
+        --tmpfs /media
+        # My fake home's .config and .local are links to the real ones, so
+        # these catch the games that ignore XDG as well as the ones that don't.
+        --bind ${jailDir}/config ${home.configDir}
+        --bind ${jailDir}/local ${dirOf home.dataDir}
+        # Mine has browser profiles in it, and p10k dumps my shell sources.
+        --bind ${jailDir}/cache ${home.cacheDir}
+        ${concatMapStringsSep "\n    " (d: "--bind-try ${escapeShellArg d} ${escapeShellArg d}") dirs}
+        --perms 0700 --tmpfs "$rt"
+        --bind "$rt/steam-bus.$$" "$rt/bus"
+        --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$rt/bus"
+        ${optionalString noSystemBus "--tmpfs /run/dbus"}
+      )
+      for s in $WAYLAND_DISPLAY pipewire-0 pulse; do
+        jail+=(--ro-bind-try "$rt/$s" "$rt/$s")
+      done
+      [[ -d /run/agenix.d ]] && jail+=(--tmpfs /run/agenix.d)
+    '';
+
+    noSystemBus = !config.networking.networkmanager.enable;
 in {
   options.modules.games.steam = with types; {
     enable = mkBoolOpt false;
     libraryDir = mkOpt str "${config.home.dataDir}/Steam";
+    # All that Steam, and whatever it launches, gets to see of $HOME and
+    # /media. Read-write; what doesn't exist at launch is skipped.
+    dirs = mkOpt (listOf str) [];
   };
 
   config = mkIf cfg.enable {
+    modules.games.steam.dirs = [
+      home.fakeDir
+      "${home.dataDir}/Steam"
+      cfg.libraryDir
+    ] ++ map (n: "${home.cacheDir}/${n}") [
+      # Or every game compiles its shaders all over again.
+      "mesa_shader_cache" "mesa_shader_cache_db" "nvidia" "nv"
+    ];
+
     # Moves Windows thread-sync primitives into the kernel, cutting wineserver
     # overhead, improving 1% lows in CPU-heavy games/apps. Needs kernel 6.14+
     # and a Proton that uses it: GE-Proton enables it automatically when the
@@ -33,9 +112,14 @@ in {
           # HACK: Without NetworkManager (I use networkd), Steam waits for the
           #   network an extra 10-20s during login. By disabling the system bus,
           #   it'll skip that, buying us a *much* faster steam startup time.
-          extraEnv = optionalAttrs (!config.networking.networkmanager.enable) {
+          extraEnv = {
+            # Mine is in /tmp, which Steam's bwrap empties on every launch.
+            __GL_SHADER_DISK_CACHE_PATH = "${home.cacheDir}/nvidia";
+          } // optionalAttrs noSystemBus {
             DBUS_SYSTEM_BUS_ADDRESS = "unix:abstract=steam-no-system-bus";
           };
+          extraPreBwrapCmds = jail;
+          extraBwrapArgs = [ ''"''${jail[@]}"'' ];
         });
         remotePlay.openFirewall = true;
         # gamescopeSession.enable = true;
@@ -52,10 +136,11 @@ in {
             inhibit_screensaver = 0;
             renice = 10;
           };
-          custom = {
-            start = "${config.hey.bin} hook on-gamemode on";
-            end = "${config.hey.bin} hook on-gamemode off";
-          };
+          # nixpkgs gives gamemoded a PATH of pkexec and nothing else, so a
+          # hook's `env zsh` never resolved. Borrow the user manager's.
+          custom =
+            let hook = state: "${pkgs.systemd}/bin/systemd-run --user --collect --quiet ${config.hey.bin} hook on-gamemode ${state}";
+            in { start = hook "on"; end = hook "off"; };
         };
       };
 
@@ -93,31 +178,7 @@ in {
       '';
     };
 
-    # Auto-delete the *.desktop files Steam generates. I will never launch my
-    # games through them; Steam is my game launcher (and I don't want Rofi
-    # picking them up).
-    systemd.user = let
-      dir = "${config.home.dataDir}/applications";
-      sweep = pkgs.writeShellScript "steam-sweep-shortcuts" ''
-        ${pkgs.gnugrep}/bin/grep -lZ '^Exec=steam steam://rungameid/' ${dir}/*.desktop 2>/dev/null \
-          | ${pkgs.findutils}/bin/xargs -0 -r ${pkgs.coreutils}/bin/rm -f
-      '';
-    in {
-      services.steam-sweep-shortcuts = {
-        description = "Remove Steam's per-game .desktop shortcuts";
-        wantedBy = [ "default.target" ];   # the path unit won't fire for what's already there
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = sweep;
-        };
-      };
-      paths.steam-sweep-shortcuts = {
-        wantedBy = [ "default.target" ];
-        pathConfig.PathChanged = dir;
-      };
-
-      # Better for steam proton games
-      settings.Manager.DefaultLimitNOFILE = mkDefault 1048576;
-    };
+    # Better for steam proton games
+    systemd.user.settings.Manager.DefaultLimitNOFILE = mkDefault 1048576;
   };
 }

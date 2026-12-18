@@ -46,6 +46,7 @@ in {
   config = mkIf (emu.enable && cfg.enable) (mkMerge [
     {
       user.packages = [ esde ];
+      modules.games.steam.dirs = [ cfg.dataDir ];
 
       home.file."${cfg.dataDir}/custom_systems/es_systems.xml".text = ''
         <?xml version="1.0"?>

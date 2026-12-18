@@ -51,6 +51,11 @@ in {
     }];
 
     user.packages = [ rommix ];
+    modules.games.steam.dirs = [
+      root cfg.romsDir
+      "${config.home.configDir}/rommix"
+      "${config.home.dataDir}/eglantine"
+    ];
 
     home.dataLink = { "rommix/roms" = cfg.romsDir; }
       // optionalAttrs switch2 { "eglantine" = "${config.home.dataDir}/lichii"; };

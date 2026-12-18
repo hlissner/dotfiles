@@ -176,6 +176,17 @@ in {
         });
       services.udev.packages = standalones;
 
+      # The frontends get launched from Steam (for steam input), so everything
+      # they start is in Steam's sandbox, where a dir I haven't vouched for is
+      # an emulator that boots with no saves and no complaint.
+      modules.games.steam.dirs =
+        [ cfg.romsDir cfg.biosDir ]
+        ++ concatMap (s: [ s.path s.bios ]) (attrValues cfg.systems)
+        ++ concatMap (n: map (d: "${d}/${n}") (with config.home; [ configDir dataDir cacheDir ])) [
+          "PCSX2" "rpcs3" "dolphin-emu" "eden" "lichii" "azahar-emu"
+          "retroarch" "lexaloffle" "pico-8" "xemu" "Vita3K"
+        ];
+
       # Each standalones has its own opinions on where BIOSes live. Only link
       # plain read-only files; otherwise, it needs to be installed through a GUI
       # (rpcs3, eden, wii NAND, etc).
