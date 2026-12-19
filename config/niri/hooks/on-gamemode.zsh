@@ -13,16 +13,31 @@
 #   animations/blurs/shadows, power profiles, etc. Also truly kills the gamemode
 #   daemon on shutdown.
 #
+#   Also toggles niri optimizations while gamemode is running (see
+#   ~/.config/niri/gamemode.kdl).
+#
 #   @see modules/games/steam.nix.
+#   @see modules/wm/niri/default.nix for the include.
 #   @see modules/wm/noctalia.nix for the plugin's settings.
 
 local plugin=detluck/performance-plus:service
+local rules=${XDG_CONFIG_HOME:-$HOME/.config}/niri/gamemode.kdl
 case $1 in
   on)
     hey.toast -i device-gamepad-2 warn "Gamemode started!"
+    # No open-* in here: those would fullscreen every dialog a launcher throws
+    # up, and the game is usually mapped by now anyway.
+    >$rules <<'KDL'
+window-rule {
+    variable-refresh-rate true
+    shadow { off; }
+    background-effect { blur false; }
+}
+KDL
     noctalia msg plugin $plugin all enable &>/dev/null
     ;;
   off)
+    rm -f $rules
     noctalia msg plugin $plugin all disable &>/dev/null
     # HACK: End gamemoded.service once all its clients have disconnected
     #   (killing it now would just restart it).

@@ -113,6 +113,20 @@ in {
       expected = { last = true; afterHost = true; };
     };
 
+  # on-gamemode's rules are for every window, the ones a host has opinions
+  # about included, but a launch still gets to place its own.
+  testGamemodeIncludeIsBetweenHostAndLaunch =
+    let c = niri [{ modules.wm.niri.extraConfig = "// HOST-MARKER"; }];
+        inc = name: ''include optional=true "${presets.niri.home.configDir}/niri/${name}.kdl"'';
+        parts = splitString (inc "gamemode") (last (splitString "// HOST-MARKER" (kdl c)));
+    in {
+      expr = {
+        afterHost    = length parts == 2;
+        beforeLaunch = hasInfix (inc "launch") (last parts);
+      };
+      expected = { afterHost = true; beforeLaunch = true; };
+    };
+
   ## What the WM-agnostic modules read off it.
 
   testSessionAndPrimaryArePublished = {
