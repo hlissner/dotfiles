@@ -318,7 +318,8 @@ window-rule {
 window-rule {
     match app-id=r#"^(retroarch|com\.libretro\.RetroArch)$"# title=r#"^RetroArch \S"#
     match app-id=r#"^org\.azahar_emu\.Azahar$"# title=r#" \| "#
-    match app-id=r#"^dev\.eden_emu\.eden$"# title=r#"-bit\)"#
+    match app-id=r#"^(dev\.eden_emu\.)?eden$"# title=r#"-bit\)"#
+    match app-id=r#"^io\.github\.zortos293\.lichii$"# title=r#"-bit\)"#
     match app-id=r#"^dolphin-emu$"# title=r#"^Dolphin .* \| "#
     variable-refresh-rate true
     shadow { off; }
