@@ -50,7 +50,9 @@ in mkIf (any (s: hasPrefix "gpu/nvidia" s) hardware) (mkMerge [
       ];
     };
 
-    programs.firefox.preferences."media.hardware-video-decoding.force-enabled" = true;
+    programs.firefox.autoConfig = ''
+      defaultPref("media.hardware-video-decoding.force-enabled", true);
+    '';
     # nvidia-vaapi-driver can't run inside the RDD sandbox
     environment.sessionVariables.MOZ_DISABLE_RDD_SANDBOX = "1";
   }
