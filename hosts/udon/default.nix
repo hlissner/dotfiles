@@ -109,6 +109,7 @@ with builtins;
           o3p.mode  = "1920x1080@120.000";
         };
       };
+      recomp.enable = true;
       emulators =
         let nas = "/media/nas/media/games";
         in {

@@ -98,6 +98,10 @@ in {
     # the game's launch options depending on version.
     boot.kernelModules = [ "ntsync" ];
 
+    # Makes gamemoderun available, but it must be selectively enabled for games
+    # by changing said game's launch options to 'gamemoderun %command%'.
+    modules.games.gamemode.enable = true;
+
     programs = {
       steam = {
         enable = true;
@@ -127,23 +131,6 @@ in {
         extraCompatPackages = with pkgs; [ proton-ge-bin ];
       };
 
-      # Makes gamemoderun available, but it must be selectively enabled for
-      # games by changing said game's launch options to 'gamemoderun %command%'.
-      gamemode = {
-        enable = true;
-        settings = {
-          general = {
-            inhibit_screensaver = 0;
-            renice = 10;
-          };
-          # nixpkgs gives gamemoded a PATH of pkexec and nothing else, so a
-          # hook's `env zsh` never resolved. Borrow the user manager's.
-          custom =
-            let hook = state: "${pkgs.systemd}/bin/systemd-run --user --collect --quiet ${config.hey.bin} hook on-gamemode ${state}";
-            in { start = hook "on"; end = hook "off"; };
-        };
-      };
-
       # E.g. 'gamemoderun gamescope -f -W 2560 -H 1440 -r 144 -- %command%'
       # Helpful options:
       #   --adaptive-sync
@@ -159,8 +146,6 @@ in {
     user.packages = with pkgs; [
       steam-rom-manager
     ];
-
-    user.extraGroups = [ "gamemode" ];
 
     # Ensure Steam opens in the workspace that it was launched from. Because of
     # the 5-10s startup time, I can't go anywhere else or Steam will follow me.

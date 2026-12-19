@@ -163,7 +163,7 @@ in {
   # they shadow do: "printer/wireless" is still a printer, so an exact-match
   # gate would quietly miss it. udiskie rides services.udisks2, which
   # modules/system/fs.nix turns on, so it's the one gate open by default.
-  # performance-plus rides gamemode, which only modules/games/steam.nix turns on.
+  # performance-plus rides gamemode, which only modules/games/gamemode.nix turns on.
   testPluginsFollowTheirGates =
     let enabled = extra: (settings three extra).plugins.enabled;
         on = enabled gatesOpen;
