@@ -42,6 +42,9 @@ alias bctl='bluetoothctl'
 alias nonet='systemd-run --user --property=PrivateNetwork=yes --same-dir --pty'
 alias noom='sudo systemd-run --uid=$USER --setenv=PATH="$PATH" --property=ManagedOOMPreference=omit --same-dir --pty --collect'
 alias memcap=hey.memcap  # memcap 30G|50% CMD...
+alias mountiso='sudo mount -o loop,ro -t udf'
+alias pcp='rsync -a --info=progress2'
+alias pmv='rsync -a --info=progress2 --remove-source-files'
 
 
 # External programs
