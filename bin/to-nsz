@@ -23,6 +23,11 @@
 #   Everything is staged in a temp directory beside FILE, so an xci needs room
 #   for itself twice over.
 #
+#   An nsp that was converted from an xci by something less careful has ncas
+#   that no longer hash to what its own metadata says, and nsz's verification
+#   can never pass on one. Those are verified by decompressing the result and
+#   comparing it with FILE instead, which takes room for FILE once more.
+#
 #   With -m, every FILE (a base game, its update, its DLC) goes into a single
 #   nsz named after LAST, for the frontends that hand an emulator one file and
 #   so lose whatever was sitting beside it. LAST is merged in too if it exists;
@@ -72,25 +77,124 @@ trap 'cleanup; exit 143' TERM
 ln -s "${keys[1]:a:h}" "$home/.switch"
 local -a nsz=( env HOME=$home PYTHONWARNINGS=ignore nsz )
 
+# PFS0 DEST FILE...: an nsp, in other words. An xci among the FILEs stands for
+# everything in its secure partition, which is lifted out by hand: nsz reads a
+# ticket out of an nsp but never out of an xci, so one carrying an update (and
+# so a title key) is garbage to it before it has extracted a thing.
+#
+# Nor nsz -c for the writing: it leaves the last name in the header
+# unterminated, and whether a reader runs off the end of it is down to the
+# byte that follows.
+pfs0() {
+  python3 -I - "$@" <<'EOF'
+import os, struct, sys
+dest, parts = sys.argv[1], []  # (name, path, offset, size)
+
+def hfs0(f, at):
+    f.seek(at)
+    magic, n, size, _ = struct.unpack("<4sIII", f.read(16))
+    if magic != b"HFS0":
+        sys.exit(f"No HFS0 at {at:#x} of {f.name}")
+    ents = [struct.unpack("<QQI", f.read(0x40)[:20]) for _ in range(n)]
+    names, data = f.read(size), at + 16 + 0x40 * n + size
+    return [(names[o:names.index(b"\0", o)].decode(), data + off, sz) for off, sz, o in ents]
+
+def secure(path):
+    with open(path, "rb") as f:
+        # Some dumps lead with the card's 4k key area.
+        for base in 0, 0x1000:
+            f.seek(base + 0x100)
+            if f.read(4) == b"HEAD":
+                break
+        else:
+            sys.exit(f"Not an xci: {path}")
+        f.seek(base + 0x130)
+        root, = struct.unpack("<Q", f.read(8))
+        for name, at, _ in hfs0(f, base + root):
+            if name == "secure":
+                found = [(n, path, o, s) for n, o, s in hfs0(f, at)]
+                break
+        else:
+            found = []
+    if not found:
+        sys.exit(f"Nothing in the secure partition of {path}")
+    # nsz reads one ticket per container, and which nca answers to which is
+    # written inside the ncas.
+    if sum(n.endswith(".tik") for n, *_ in found) > 1:
+        sys.exit(f"More than one ticket in {path}; nsz can't decrypt that")
+    return found
+
+for p in sys.argv[2:]:
+    parts += secure(p) if p.endswith(".xci") else [(os.path.basename(p), p, 0, os.path.getsize(p))]
+names = [n.encode() + b"\0" for n, *_ in parts]
+table = b"".join(names)
+table += b"\0" * (-(16 + 24 * len(parts) + len(table)) % 32)
+with open(dest, "wb") as o:
+    o.write(struct.pack("<4sIII", b"PFS0", len(parts), len(table), 0))
+    at = name = 0
+    for (_, _, _, size), n in zip(parts, names):
+        o.write(struct.pack("<QQII", at, size, name, 0))
+        at, name = at + size, name + len(n)
+    o.write(table)
+    for _, path, off, size in parts:
+        with open(path, "rb") as f:
+            f.seek(off)
+            while size:
+                buf = f.read(min(size, 8 << 20))
+                if not buf:
+                    sys.exit(f"Truncated: {path}")
+                o.write(buf)
+                size -= len(buf)
+EOF
+}
+
+# Whether an nsp's ncas still hash to their own names. The ones an xci
+# converter has been at don't: it flips "gamecard" off in each header and keeps
+# the names, and the cnmt's hashes with them. nsz -Q checks against exactly
+# those, so it calls a perfectly good nsz corrupt and deletes it. One nca tells
+# me which kind I'm holding, and the smallest is the cheapest to ask.
+honest() {
+  python3 -I - "$1" <<'EOF'
+import hashlib, struct, sys
+with open(sys.argv[1], "rb") as f:
+    _, n, size, _ = struct.unpack("<4sIII", f.read(16))
+    ents = [struct.unpack("<QQI4x", f.read(24)) for _ in range(n)]
+    names, data = f.read(size), 16 + 24 * n + size
+    ncas = sorted((sz, off, name) for off, sz, o in ents
+                  for name in [names[o:names.index(b"\0", o)].decode()]
+                  if name.endswith(".nca") and not name.endswith(".cnmt.nca"))
+    if ncas:
+        left, off, name = ncas[0]
+        f.seek(data + off)
+        h = hashlib.sha256()
+        while left:
+            buf = f.read(min(left, 8 << 20))
+            if not buf:
+                sys.exit(f"Truncated: {sys.argv[1]}")
+            h.update(buf)
+            left -= len(buf)
+        sys.exit(not name.startswith(h.hexdigest()[:32]))
+EOF
+}
+
 # The `|| exit`s are for the EXIT trap, which err_exit skips when it's a
 # function that it bails out of.
 pack() {  # NSP|XCI DIR: leaves DIR/$stem.nsz, if nsz liked the look of it
   local nsp=$1 stem=${1:t:r}
-  local -a pad
   if [[ ${1:e} == xci ]]; then
-    $nsz -x --extractregex '.*/secure/[^/]*$' -o "$2" "$1" || exit
-    local -a ncas=( "$2/$stem"/secure/*(.N) )
-    (( $#ncas )) || hey.abort "Nothing in the secure partition of $1"
     nsp=$2/$stem.nsp
-    $nsz -c "$nsp" $ncas || exit
-    rm -rf -- "$2/$stem" || exit
-    # nsz -c writes a header one byte too short for nsz -C to fit its own
-    # into. Only here, though: -F on a real nsp costs it a bit-identical
-    # trip back.
-    pad=( -F )
+    pfs0 "$nsp" "$1" || exit
   fi
   # -p, or it complains about every file without a title id in its name.
-  $nsz -C -B -Q -p $pad -o "$2" "$nsp" || exit
+  local -a quick=( -Q )
+  honest "$nsp" || quick=()
+  $nsz -C -B $quick -p -o "$2" "$nsp" || exit
+  [[ ! $quick && -f $2/$stem.nsz ]] || return 0
+  hey.echo "Its ncas aren't named after their hashes; verifying the long way"
+  mkdir "$2/back" || exit
+  $nsz -D -o "$2/back" "$2/$stem.nsz" || exit
+  cmp -s -- "$2/back/$stem.nsp" "$nsp" || hey.abort "Didn't survive the trip back: $1"
+  rm -rf -- "$2/back" || exit
 }
 
 if [[ $merge ]]; then
@@ -136,25 +240,7 @@ if [[ $merge ]]; then
       fi
     done
   done
-  # Not nsz -c: it leaves the last name in the header unterminated, and
-  # whether a reader runs off the end of it is down to the byte that follows.
-  python3 -I - "$tmp/merged.nsz" $parts <<'EOF'
-import os, shutil, struct, sys
-dest, parts = sys.argv[1], sys.argv[2:]
-names = [os.path.basename(p).encode() + b"\0" for p in parts]
-table = b"".join(names)
-table += b"\0" * (-(16 + 24 * len(parts) + len(table)) % 32)
-with open(dest, "wb") as o:
-    o.write(struct.pack("<4sIII", b"PFS0", len(parts), len(table), 0))
-    at = name = 0
-    for p, n in zip(parts, names):
-        o.write(struct.pack("<QQII", at, os.path.getsize(p), name, 0))
-        at, name = at + os.path.getsize(p), name + len(n)
-    o.write(table)
-    for p in parts:
-        with open(p, "rb") as f:
-            shutil.copyfileobj(f, o, 8 << 20)
-EOF
+  pfs0 "$tmp/merged.nsz" $parts
   mv -f -- "$tmp/merged.nsz" "$dest"
   exit 0
 fi
