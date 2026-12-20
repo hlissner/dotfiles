@@ -79,8 +79,8 @@
 #       and in RetroArch.
 #
 #   GitHub allows 60 unauthenticated API requests an hour and a run spends one
-#   for each of the two it installs (four on a Duo). $GITHUB_TOKEN, if set,
-#   lifts that.
+#   on the pack and one for each of the two it installs (five in all on a Duo).
+#   $GITHUB_TOKEN, if set, lifts that.
 #
 # SETUP:
 #   For a handheld with nothing on it but Wi-Fi.
@@ -124,7 +124,7 @@
 romm=https://romm.home.lissner.net
 pubkey=${XDG_CONFIG_HOME:-$HOME/.config}/ssh/id_ed25519.pub
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/hey/android
-pack=https://raw.githubusercontent.com/RJNY/Obtainium-Emulation-Pack/main
+pack=RJNY/Obtainium-Emulation-Pack
 obtainium=dev.imranr.obtainium
 retroarch=com.retroarch.aarch64
 argosy=com.nendo.argosy
@@ -143,9 +143,10 @@ hey=Download/hey  # on the card; the launcher below spells it out again
 # installed; the rest wait in its list for me.
 #
 # Where: a pattern for the model (ro.product.model) it belongs on.
-# Entry: nothing if the pack (or its src/applications.json, which has the
-#   nightlies the pack leaves out) lists the app under its package id; the id
-#   it does use if not; or OWNER/REPO for a GitHub project it hasn't heard of.
+# Entry: nothing if the pack (or its src/apps/, which has the nightlies the
+#   pack leaves out) lists the app under its package id; the id
+#   it does use if not; or OWNER/REPO for a GitHub project it hasn't heard of,
+#   the whole URL for one on somebody's Forgejo.
 # Filter: a regex over the release's APK names, for when there's more than
 #   one to an architecture. A leading ! inverts it. With two APKs to choose
 #   from Obtainium stops to ask, every update.
@@ -212,6 +213,9 @@ local -a apps=(
   # Not an emulator either, by its own account: recompiles a Switch dump into
   # an app. The id is its upstream's (nxnative) with a suffix, not its own.
   'dev.nxnative.android.peanuts|*|igawa6/peanuts-native'
+  # Banana Native, off Eden's Forgejo. Previews, since they're where it took
+  # this id; the last release still answers to dev.bananative.android.
+  'dev.bananative.app|*|https://git.eden-emu.dev/Wick3dPhant0m/BananaNative||pre'
   # Nor this: a launcher for ports that were recompiled, decompiled or built
   # from source, which fetches them itself.
   'io.github.kalasyan.recompa|*|kalasyan/recompa'
@@ -249,10 +253,14 @@ function entry-for {  # PACKAGE [ENTRY] [FILTER] [PRERELEASES]
   # the defaults in, and I'm not sure a link's import is such a place.
   jq -ce --arg pkg $1 --arg ref "${2-}" --arg filter "${3-}" --arg pre "${4-}" '
     (if $ref | contains("/")
-     then {url: "https://github.com/\($ref)", author: ($ref | split("/")[0]),
-           name: ($ref | split("/")[1]), preferredApkIndex: 0,
-           additionalSettings: "{\"autoApkFilterByArch\":true,\"versionDetection\":true}",
-           categories: ["Emulator"], overrideSource: "GitHub"}
+     then ($ref | startswith("https://")) as $forgejo
+       | {url: (if $forgejo then $ref else "https://github.com/\($ref)" end),
+          author: ($ref | split("/")[-2]), name: ($ref | split("/")[-1]),
+          preferredApkIndex: 0,
+          additionalSettings: "{\"autoApkFilterByArch\":true,\"versionDetection\":true}",
+          categories: ["Emulator"],
+          # What Obtainium calls any Forgejo, after the one it knew first.
+          overrideSource: (if $forgejo then "Codeberg" else "GitHub" end)}
      else [.[] | select(.id == (if $ref == "" then $pkg else $ref end))][0] end)
     | select(. != null)
     | .id = $pkg
@@ -783,15 +791,26 @@ done
 (( $#hosts )) || exit 0
 
 hey.echo -c blue "# Fetching the Emulation Pack"
-hey.fetch $cache/pack.json $pack/obtainium-emulation-pack-latest.json \
-  && hey.fetch $cache/src.json $pack/src/applications.json \
+# Since v9 the pack is an asset of its releases, named for the version, so
+# there's no URL for the latest without asking which that is. Its source is a
+# file per app; main's tarball is all of them for one request the API never
+# hears of.
+file=$(releases $pack) \
+  && url=$(jq -er 'first(.[] | select(.draft or .prerelease | not) | .assets[]
+                         | select(.name | test("\\.json$")) | .browser_download_url)' $file) \
+  && hey.fetch $cache/pack.json $url \
+  && hey.fetch -m 15 $cache/pack.tar.gz https://codeload.github.com/$pack/tar.gz/main \
+  && mkdir $stage/apps \
+  && tar xz -f $cache/pack.tar.gz -C $stage/apps --strip-components=3 --wildcards '*/src/apps/*.json' \
   || hey.abort "Couldn't download the pack"
-# The pack, and what only its source lists, whose additionalSettings have yet
-# to be flattened to the string Obtainium wants.
+# The pack, and what only its source lists, which is the app with every
+# default left out and additionalSettings yet to be flattened to the string
+# Obtainium wants.
 jq -s '.[0].apps as $pack
-       | $pack + [.[1].apps[] | select(.id as $id | all($pack[]; .id != $id)) | del(.meta)
-                  | .additionalSettings |= if type == "object" then tojson else . end]' \
-     $cache/pack.json $cache/src.json >$stage/catalog.json \
+       | $pack + [.[1:][] | select(.id as $id | all($pack[]; .id != $id)) | del(.meta)
+                  | .preferredApkIndex //= 0
+                  | .additionalSettings |= ({autoApkFilterByArch: true} + . | tojson)]' \
+     $cache/pack.json $stage/apps/*.json >$stage/catalog.json \
   || hey.abort "Couldn't read the pack; layout changed?"
 
 failed=
