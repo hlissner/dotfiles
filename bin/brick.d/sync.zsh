@@ -421,8 +421,18 @@ EOF
   )
   [[ -f $settings ]] && lines=( ${(f)"$(<$settings)"} )
   if [[ ! ${${(M)lines:#raUsername=*}#*=} || ! ${${(M)lines:#raToken=*}#*=} ]]; then
-    # Dry, as `ask` is.
-    HEYDRYRUN=$dryrun hey.ra-login hey-brick
+    if [[ ! ${ra_token-} ]]; then
+      ask ra_user "RetroAchievements username (empty to skip)"
+      [[ ${ra_user-} ]] && ask ra_pass "RetroAchievements password for $ra_user" -s
+      # -A, because they ask that a client say who it is. A password they
+      # turned down stays empty, so the next card doesn't ask for it again.
+      if [[ ${ra_pass-} ]] && ! ra_token=$(print -rn -- $ra_pass | curl -fsS -A hey-brick \
+          -d r=login --data-urlencode u=$ra_user --data-urlencode p@- \
+          https://retroachievements.org/dorequest.php | jq -er 'select(.Success).Token'); then
+        hey.warn "RetroAchievements login failed; log in on the device instead"
+        ra_pass=
+      fi
+    fi
     [[ ${ra_user-} ]] && want+=( raUsername $ra_user )
     [[ ${ra_token-} ]] && want+=( raToken $ra_token raAuthenticated 1 )
   fi
