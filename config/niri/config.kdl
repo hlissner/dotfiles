@@ -293,6 +293,11 @@ window-rule {
     open-floating true
 }
 window-rule {
+    match app-id="^steam$" title="^Steam Big Picture Mode$"
+    open-floating false
+    open-fullscreen true
+}
+window-rule {
     match app-id=r#"^gamescope$"#
     match app-id=r#"^steam_app_(default|\d+)$"#
     match app-id=r#"^gzdoom$"#
