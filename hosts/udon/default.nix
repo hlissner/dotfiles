@@ -101,13 +101,7 @@ with builtins;
       };
       sunshine = {
         enable = true;
-        clients = {
-          machine = {};
-          deck.mode = "1920x1080@60.000";
-          rp6.mode  = "1920x1080@120.000";
-          rpd.mode  = "1920x1080@120.000";
-          o3p.mode  = "1920x1080@120.000";
-        };
+        headless = { enable = true; input = true; };
       };
       recomp.enable = true;
       emulators =

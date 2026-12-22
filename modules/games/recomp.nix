@@ -17,6 +17,10 @@ in {
     modules.games.sunshine.apps.RecompLauncher = {
       cmd = "${pkg}/bin/recomplauncher";
       appId = "recomplauncher";
+      # Its own Steam poster, which is a JPEG, which Sunshine won't take.
+      image = pkgs.runCommand "recomplauncher-cover.png" { nativeBuildInputs = [ pkgs.imagemagick ]; } ''
+        magick ${pkgs.recomplauncher-unwrapped.src}/src-tauri/steam-art/poster.jpg -depth 8 $out
+      '';
     };
   };
 }

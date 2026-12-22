@@ -51,6 +51,18 @@ in {
     }];
 
     user.packages = [ rommix ];
+    modules.games.sunshine.apps.RomMix = {
+      cmd = "${rommix}/bin/rommix";
+      appId = "rommix";
+      # Upstream has an icon and no poster, so the one is made of the other.
+      image = pkgs.runCommand "rommix-cover.png" { nativeBuildInputs = [ pkgs.imagemagick ]; } ''
+        magick -size 600x900 gradient:'#1b2436-#0b0e15' \
+          \( ${self.packages.rommix}/share/icons/hicolor/512x512/apps/rommix.png -resize 360x360 \) \
+          -gravity center -geometry +0-100 -composite \
+          -font ${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSans-Bold.ttf -pointsize 68 -fill white \
+          -annotate +0+180 RomMix -depth 8 $out
+      '';
+    };
     modules.games.steam.dirs = [
       root cfg.romsDir
       "${config.home.configDir}/rommix"
