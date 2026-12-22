@@ -65,13 +65,33 @@ let cfg = config.modules.games.steam;
         --setenv DBUS_SESSION_BUS_ADDRESS "unix:path=$rt/bus"
         ${optionalString noSystemBus "--tmpfs /run/dbus"}
       )
-      for s in $WAYLAND_DISPLAY pipewire-0 pulse; do
+      for s in $WAYLAND_DISPLAY pipewire-0 pulse focused-output; do
         jail+=(--ro-bind-try "$rt/$s" "$rt/$s")
       done
       [[ -d /run/agenix.d ]] && jail+=(--tmpfs /run/agenix.d)
     '';
 
     noSystemBus = !config.networking.networkmanager.enable;
+
+    wm = config.modules.wm;
+    niri = wm.desktop == "niri";
+
+    # HACK: gamescope isn't smart. It doesn't auto-detect my resolution or
+    #   refresh rate, so I'm forced to hard-code it. Especially frustrating when
+    #   streaming to handhelds w/ Moonlight with varying resolutions. This
+    #   wrapper fixes that.
+    gamescope-fit = pkgs.writeShellScriptBin "gamescope-fit" ''
+      out=$(${getExe pkgs.socat} -u UNIX-CONNECT:"$XDG_RUNTIME_DIR/focused-output" - 2>/dev/null)
+      if read -r w h r < <(${getExe pkgs.wlr-randr} --json 2>/dev/null | ${getExe pkgs.jq} -r \
+           --arg out "$out" --arg primary ${escapeShellArg (toString wm.primaryMonitor)} '
+             map(select(.enabled))
+             | (map(select(.name == $out)) + map(select(.name == $primary)) + .)[0]
+             | .modes[] | select(.current) | "\(.width) \(.height) \(.refresh | round)"' 2>/dev/null); then
+        # Up front, so anything given by hand still wins.
+        set -- -W "$w" -H "$h" -r "$r" --adaptive-sync --force-grab-cursor "$@"
+      fi
+      exec gamescope -f "$@"
+    '';
 in {
   options.modules.games.steam = with types; {
     enable = mkBoolOpt false;
@@ -127,11 +147,11 @@ in {
         });
         remotePlay.openFirewall = true;
         # gamescopeSession.enable = true;
-        extraPackages = with pkgs; [ gamescope mangohud ];
+        extraPackages = with pkgs; [ gamescope mangohud gamescope-fit ];
         extraCompatPackages = with pkgs; [ proton-ge-bin ];
       };
 
-      # E.g. 'gamemoderun gamescope -f -W 2560 -H 1440 -r 144 -- %command%'
+      # E.g. 'gamemoderun gamescope ARGS -- %command%'
       # Helpful options:
       #   --adaptive-sync
       #   --force-grab-cursor
@@ -145,7 +165,30 @@ in {
 
     user.packages = with pkgs; [
       steam-rom-manager
+      gamescope-fit
     ];
+
+    # HACK: The steam jail can't have niri's socket, so it gets one that tells
+    #   it what output to use instead (for gamescope-fit).
+    systemd.user.sockets.focused-output = mkIf niri {
+      description = "Tell Steam's jail which output has focus";
+      wantedBy = [ "sockets.target" ];
+      socketConfig = {
+        ListenStream = "%t/focused-output";
+        Accept = true;
+      };
+    };
+    systemd.user.services."focused-output@" = mkIf niri {
+      description = "Tell Steam's jail which output has focus";
+      serviceConfig = {
+        ExecStart = pkgs.writeShellScript "focused-output" ''
+          ${getExe config.programs.niri.package} msg --json focused-output \
+            | ${getExe pkgs.jq} -r .name
+        '';
+        StandardInput = "socket";
+        StandardError = "journal";
+      };
+    };
 
     # Ensure Steam opens in the workspace that it was launched from. Because of
     # the 5-10s startup time, I can't go anywhere else or Steam will follow me.
