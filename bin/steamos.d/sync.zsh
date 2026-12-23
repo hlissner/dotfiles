@@ -1,5 +1,5 @@
 #!/usr/bin/env zsh
-# Set up my SteamOS boxes with Decky Loader, its plugins, EmuDeck, ES-DE, RommDeck, Eden and Moonlight.
+# Set up my SteamOS boxes with Decky Loader, its plugins, EmuDeck, ES-DE, RommDeck, Recomp Launcher, Eden and Moonlight.
 #
 # SYNOPSIS:
 #   hey .steamos sync HOST...
@@ -22,8 +22,9 @@
 #      Each only where it's missing, like everything else installed here bar
 #      Eden, since each updates itself from then on.
 #
-#   3. Installs EmuDeck's AppImage and ES-DE's in ~/Applications, and
-#      RommDeck, by its own installer, background service included.
+#   3. Installs EmuDeck's AppImage, ES-DE's and Recomp Launcher's in
+#      ~/Applications, and RommDeck, by its own installer, background service
+#      included.
 #
 #   4. Keeps Eden's nightly at the latest: the PGO build for whichever CPU the
 #      device has, at ~/Applications/Eden.AppImage, which is where EmuDeck
@@ -40,16 +41,20 @@
 #      UI's password.
 #
 #   6. On a Steam Machine, being the one under the TV: installs Firefox and
-#      Jellyfin (flatpaks, like Moonlight).
+#      Jellyfin (flatpaks, like Moonlight), and Decky Sunshine, a plugin that
+#      installs Sunshine itself and switches it on and off from the Quick
+#      Access Menu. That one is told to have gamescope composite for as long
+#      as Sunshine is on, or what gets streamed is a black screen whenever
+#      Steam has an overlay up.
 #
-#   7. Adds ES-DE and RommDeck to Steam, artwork and all, unless Steam has one
-#      by that name already. That's `hey .steamos shortcut`, over Steam's CEF
+#   7. Adds ES-DE, RommDeck, Recomp Launcher and Moonlight to Steam, artwork
+#      and all, unless Steam has one by that name already. That's `hey .steamos shortcut`, over Steam's CEF
 #      debugger, which Decky's installer switches on and a restart of Steam
 #      brings up; until then the shortcuts wait for the next run.
 #
 #      A Steam Machine also gets Jellyfin, Firefox, and Firefox as a kiosk for
-#      each of Netflix, YouTube and Flixtor. Their artwork is SteamGridDB's,
-#      fetched by URL, no account needed.
+#      each of Netflix, YouTube and Flixtor. Their artwork, like Moonlight's,
+#      is SteamGridDB's, fetched by URL, no account needed.
 #
 #   8. Makes the certificate KRDP serves, which is all `hey .steamos drive`
 #      needs set up: it starts and stops the server itself.
@@ -63,7 +68,7 @@
 #
 #   Not handled: EmuDeck's setup is a wizard, in Desktop Mode. RommDeck's
 #   first launch pairs it with RomM. A freshly installed Decky shows up after
-#   Steam restarts. Moonlight wants adding to Steam.
+#   Steam restarts. Decky Sunshine pairs with a Moonlight from its own panel.
 #
 #   GitHub allows 60 unauthenticated API requests an hour and a run spends at
 #   most three. $GITHUB_TOKEN, if set, lifts that.
@@ -95,6 +100,7 @@ store=https://plugins.deckbrew.xyz/plugins
 store_cdn=https://cdn.tzatzikiweeb.moe/file/steam-deck-homebrew/versions
 esde=https://updates.es-de.org/latest_release.json
 emudeck_art=https://cdn.jsdelivr.net/gh/EmuDeck/emulator-artwork@main
+recomp_art=https://cdn.jsdelivr.net/gh/elripalda/RecompLauncher@main/src-tauri
 eden=https://git.eden-emu.dev/api/v1/repos/eden-ci/nightly/releases
 moonlight=com.moonlight_stream.Moonlight
 firefox=org.mozilla.firefox
@@ -110,12 +116,13 @@ sshd_conf=/etc/ssh/sshd_config.d/00-hey.conf
 # keyboard-interactive is PAM asking for the password under another name.
 sshd_want=$'PubkeyAuthentication yes\nPasswordAuthentication no\nKbdInteractiveAuthentication no'
 
-# name|OWNER/REPO
+# name|OWNER/REPO|nightly
 #
 # Name: what its plugin.json calls it, which is what the store lists it under
 #   and how I tell it's installed.
 # Repo: nothing if it's in Decky's store; otherwise the GitHub project whose
 #   releases carry the one zip.
+# Nightly: anything, for a repo whose stable release is not the one I want.
 #
 # Not for a plugin with remote_binary in its package.json: Decky downloads
 # those at install, and I'm not Decky.
@@ -123,6 +130,16 @@ local -a plugins=(
   'ProtonDB Badges'
   # The store's copy is a major version behind, and then some.
   'Deck Shelves|santojon/Deck-Shelves'
+)
+# And on a Steam Machine. Not Sunshine's flatpak by my own hand: it can't read
+# KMS, which is all there is to read in Gaming Mode, short of the setuid bwrap
+# this plugin gives it.
+local -a tv_plugins=(
+  # Its store copy and its last stable are both a year old, and predate
+  # Sunshine growing a Qt tray that aborts the process where there's no X to
+  # put it in -- which, in Gaming Mode, is everywhere. The nightlies start it
+  # with QT_QPA_PLATFORM=offscreen and live.
+  'Decky Sunshine|s0t7x/decky-sunshine|nightly'
 )
 
 # name|exe|options|art
@@ -136,6 +153,10 @@ local -a shortcuts=(
   # way round: its own check for one reads keys Steam has since recapitalised,
   # and every run of its setup adds another.
   'EmulationStationDE|/home/deck/Applications/ES-DE.AppImage||emudeck-art es-de'
+  # Name, flag and art are what its own "add to Steam" would use, so that it
+  # takes mine for its own and doesn't add a second.
+  'RecompLauncher|/home/deck/Applications/RecompLauncher.AppImage|--bigpicture|recomp-art'
+  "Moonlight|/usr/bin/flatpak|run $moonlight|sgdb-art Moonlight"
 )
 # And on a Steam Machine. Four of the five are one browser with nowhere else
 # to go.
@@ -151,6 +172,13 @@ local -a tv_shortcuts=(
 # What sgdb-art fetches for each: its capsule, wide, hero and logo, then its
 # icon, for the ones whose icon came from there too.
 local -A sgdb_art=(
+  Moonlight '
+    grid/f889df2ceaf961ecb1154942eb98fe4d.png
+    grid/2db1b3020afcc610cc443614e7bf3bd8.png
+    hero/bae3f06f361ff66aece8d061505c54ae.png
+    logo/64d532818f5a11ed28dfc6a1a7128060.png
+    icon/eab4d8e270ac1c39d4480c835ab0b4de.png
+  '
   Jellyfin '
     grid/9aa2287a970217506aa0d447c4f058e8.png
     grid/717a3aabd77351296bbf24f7274a4d6e.png
@@ -230,12 +258,19 @@ function store-zip {  # NAME
     .[] | select(.name == $name) | .versions | max_by(.created) | "\($cdn)/\(.hash).zip \(.hash)"' $file
 }
 
-function github-asset {  # OWNER/REPO REGEX
-  local file
+function github-asset {  # OWNER/REPO REGEX [ANY]
+  local file any=false
+  [[ $3 ]] && any=true
   file=$(cached ${1:l:gs,/,_,} "https://api.github.com/repos/$1/releases?per_page=30") || return
-  # Its newest stable release, or its newest anything if it has yet to make one.
-  jq -er --arg re $2 '
-    [.[] | select(.draft | not)] | (map(select(.prerelease | not)) | select(length > 0)) // .
+  # Its newest stable release, or its newest anything if it has yet to make one
+  # -- or, with a third argument, its newest full stop, for a project whose
+  # stable release has gone stale while it kept shipping prereleases.
+  #
+  # Sorted by date: GitHub orders these by the tag's commit, not the release,
+  # so two cut from the same commit come back in neither's order.
+  jq -er --arg re $2 --argjson any $any '
+    [.[] | select(.draft | not)] | sort_by(.published_at) | reverse
+    | if $any then . else (map(select(.prerelease | not)) | select(length > 0)) // . end
     | first(.[].assets[] | select(.name | test($re)))
     | "\(.browser_download_url) \(.digest // "" | ltrimstr("sha256:"))"' $file
 }
@@ -293,6 +328,15 @@ function emudeck-art {  # ID DIR
   done
 }
 
+function recomp-art {  # DIR
+  # What the launcher has compiled into it for the same purpose.
+  local file as
+  for file as in steam-art/poster.jpg capsule.jpg steam-art/header.jpg wide.jpg steam-art/hero.jpg hero.jpg \
+      steam-art/logo.png logo.png icons/icon.png icon.png; do
+    curl -fsSL -o $1/$as $recomp_art/$file || return
+  done
+}
+
 function sgdb-art {  # NAME DIR
   # The ones I'd picked by hand on the first Steam Machine, in the table below.
   local -a kinds=( capsule wide hero logo icon ) files=( ${=sgdb_art[$1]} )
@@ -318,6 +362,17 @@ function sunshine {  # PATH [CURL_ARGS...]
   local auth=$sun_user:$sun_pass
   auth=${${auth//\\/\\\\}//\"/\\\"}
   print -r -- "user = \"$auth\"" | curl -fsSk -K - "${@:2}" $sunshine$1
+}
+
+function ask-plugin {  # PLUGIN METHOD [JSON_ARG...]
+  # A plugin's settings file is root's, and it writes the lot back from memory
+  # over anything I put there. So the plugin is asked, the way its own panel
+  # asks: through the running Decky, over Steam's CEF debugger. Answers in
+  # JSON, or not at all where there's no debugger or no such plugin loaded.
+  local -a call=( '"loader/call_plugin_method"' ${(qqq)1} ${(qqq)2} $@[3,-1] )
+  TO=deck@$host JS="DeckyBackend.call(${(j:, :)call})" janet -e '
+    (import hey/steamos) (import spork/json)
+    (print (json/encode (steamos/cdp-eval (os/getenv "TO") (os/getenv "JS"))))'
 }
 
 function paired {  # ME
@@ -484,12 +539,13 @@ for host in "$@"; do
 
   hey.echo "Decky plugins"
   local -a have=( ${(f)"$(dev 'jq -r .name homebrew/plugins/*/plugin.json 2>/dev/null')"} ) new=()
-  for spec in $plugins; do
-    IFS='|' read -r name repo <<<$spec
+  for spec in $plugins ${tv:+$tv_plugins}; do
+    IFS='|' read -r name repo nightly <<<$spec
     (( $have[(Ie)$name] )) && continue
-    if [[ $repo ]]; then found=$(github-asset $repo '\.zip$'); else found=$(store-zip $name); fi
+    if [[ $repo ]]; then found=$(github-asset $repo '\.zip$' $nightly); else found=$(store-zip $name); fi
     [[ $found ]] || { hey.error "  $name: couldn't find its zip"; failed=1; continue }
     hey.echo -c green "  $name (${${found%% *}:t})"
+    [[ $name == 'Decky Sunshine' ]] && left+=( "Decky Sunshine: pair a Moonlight from its panel, in the Quick Access Menu" )
     new+=( "plugin ${(q)name} ${(q)found%% *} ${(q)found##* }" )
   done
   # After Decky, before sshd. Its loader only looks in plugins/ as it starts.
@@ -538,6 +594,19 @@ for host in "$@"; do
     fi
   fi
 
+  # Every release it has is a prerelease, which github-asset settles for.
+  hey.echo "Recomp Launcher"
+  if ! dev 'test -x Applications/RecompLauncher.AppImage'; then
+    if found=$(github-asset elripalda/RecompLauncher 'amd64\.AppImage$'); then
+      hey.echo -c green "  ${${found%% *}:t}"
+      [[ ${HEYDRYRUN:-} ]] || download Applications/RecompLauncher.AppImage ${found%% *} ${found##* } \
+        || { hey.error "  Couldn't download it"; failed=1 }
+    else
+      hey.error "  Couldn't find its latest AppImage"
+      failed=1
+    fi
+  fi
+
   # The Deck is Zen 2 and has a build to itself. Zen 4's, named for another
   # handheld, is AVX-512 throughout. clzero, so that an Intel gets neither.
   hey.echo "Eden Nightly"
@@ -563,7 +632,7 @@ for host in "$@"; do
   fi
 
   hey.echo "Moonlight"
-  flatpak-app $moonlight && left+=( "Moonlight: add it to Steam (in Desktop Mode)" )
+  flatpak-app $moonlight
   if systemctl --user cat sunshine &>/dev/null; then
     me=$HOST.lan
     dev "getent hosts $me >/dev/null" || me=$(dev 'echo ${SSH_CLIENT%% *}')
@@ -579,6 +648,18 @@ for host in "$@"; do
     flatpak-app $firefox
     flatpak-app $jellyfin
     want+=( $tv_shortcuts )
+
+    # With an overlay up (the Quick Access Menu will do), gamescope hands the
+    # TV a plane per layer, and Sunshine takes the last of them for the
+    # screen: the overlay's, which is to say nothing, at sixty frames a
+    # second. Composited, there's only the one to take. Says nothing, and so
+    # waits for the next run, on a plugin that isn't loaded yet.
+    hey.echo "Decky Sunshine"
+    if [[ $(ask-plugin 'Decky Sunshine' get_force_composition 2>/dev/null) == false ]]; then
+      hey.echo -c green "  composites while it's on"
+      [[ ${HEYDRYRUN:-} ]] || ask-plugin 'Decky Sunshine' set_force_composition true >/dev/null \
+        || { hey.error "  Couldn't switch that on"; failed=1 }
+    fi
   fi
 
   # Last of what's installed, since it's what was installed that they start.
