@@ -40,6 +40,7 @@ import argparse
 import hashlib
 import os
 import shutil
+import signal
 import struct
 import sys
 import tempfile
@@ -198,10 +199,11 @@ def decompress(src, outdir, force):
             abort(f'Not a Z3DS file: {src}')
         out = outdir / (src.stem + Z3DS[inner])
         if out.exists() and not force:
-            abort(f'Exists (use -f): {out}')
+            print(f'Exists, skipping (use -f): {out}', file=sys.stderr)
+            return False
         print(f'{src} -> {out}')
         if os.environ.get('HEYDRYRUN'):
-            return
+            return True
         f.seek(hsize + msize)
         tmp = out.with_name(out.name + '.tmp')
         try:
@@ -215,6 +217,7 @@ def decompress(src, outdir, force):
             tmp.unlink(missing_ok=True)
             raise
         tmp.replace(out)
+        return True
 
 
 @contextmanager
@@ -256,6 +259,9 @@ def main():
     ap.add_argument('-b', dest='bios', metavar='BIOSDIR', type=Path, default=SYSDATA)
     ap.add_argument('files', metavar='FILE', nargs='+', type=Path)
     args = ap.parse_args()
+    # Or a TERM leaves every intermediate behind, there being no unwinding.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    failed = False
     if args.outdir and not args.outdir.is_dir():
         abort(f'Not a directory: {args.outdir}')
     bios = args.bios
@@ -270,13 +276,15 @@ def main():
             abort(f'Not a file: {src}')
         outdir = args.outdir or src.parent
         if args.decompress:
-            decompress(src, outdir, args.force)
+            failed |= not decompress(src, outdir, args.force)
             continue
         with roms(src, outdir) as found:
             for name, fetch in found:
                 out = outdir / (name + '.zcci')
                 if out.exists() and not args.force:
-                    abort(f'Exists (use -f): {out}')
+                    print(f'Exists, skipping (use -f): {out}', file=sys.stderr)
+                    failed = True
+                    continue
                 print(f'{src} -> {out}')
                 if os.environ.get('HEYDRYRUN'):
                     continue
@@ -297,6 +305,7 @@ def main():
                     if rom not in (None, src):
                         rom.unlink(missing_ok=True)
                 tmp.replace(out)
+    sys.exit(failed)
 
 
 if __name__ == '__main__':

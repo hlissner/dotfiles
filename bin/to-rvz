@@ -10,9 +10,9 @@
 #   Uses the settings Dolphin's own convert dialog defaults to (zstd at 5, in
 #   128K blocks).
 #
-#   A 7z or zip is unpacked first (to $TMPDIR) and every iso in it converted.
-#   One iso takes the archive's name; several keep their own. If there's an rvz
-#   in there already, it's extracted as is and nothing else is touched.
+#   A 7z or zip is unpacked first (to $TMPDIR) and every image in it converted.
+#   One takes the archive's name; several keep their own. If there's an rvz in
+#   there already, it's extracted as is and nothing else is touched.
 #
 # OPTIONS:
 #   -f
@@ -32,21 +32,26 @@ setopt err_exit pipe_fail extended_glob
 zparseopts -D -F -- f=force o:=outdir -patch+:=patch || exit 1
 (( $# )) || hey.abort "Usage: to-rvz [-f] [-o DIR] FILE..."
 [[ ! $outdir || -d ${outdir[2]} ]] || hey.abort "Not a directory: ${outdir[2]}"
-hey.requires dolphin-tool 7zz rompatch
+hey.requires dolphin-tool 7zz
+[[ ! $patch ]] || hey.requires rompatch
 
-local f destdir tmp partial
+local f destdir tmp partial failed=0
 # No `local _ p`: zshenv leaks a global $p, and redeclaring one prints it.
 local -a patches
 for _ p in "${patch[@]}"; do
   [[ -f $p ]] || hey.abort "Not a file: $p"
   patches+=( "$p" )
 done
-# $partial, because dolphin-tool leaves half an rvz behind when it dies.
-trap 'rm -rf -- $tmp $partial' EXIT
+# $partial, because dolphin-tool leaves half an rvz behind when it dies. And by
+# name, because a TERM doesn't run the EXIT trap.
+cleanup() { rm -rf -- $tmp $partial }
+trap cleanup EXIT
+trap 'cleanup; exit 143' TERM
 
 writable() {
   [[ ! -e $1 || $force ]] && return
   hey.error "Exists, skipping (use -f): $1"
+  failed=1
   return 1
 }
 
@@ -70,8 +75,8 @@ from-archive() {  # ARCHIVE
   names=( ${(f)"$(sed -n 's/^Path = //p' <<< $listing)"} )
   roms=( ${(M)names:#(#i)*.rvz} )
   local rvz=$#roms
-  (( rvz )) || roms=( ${(M)names:#(#i)*.iso} )
-  (( $#roms )) || hey.abort "No iso or rvz in $src"
+  (( rvz )) || roms=( ${(M)names:#(#i)*.(iso|gcm|wbfs|ciso|gcz|wia)} )
+  (( $#roms )) || hey.abort "Nothing Dolphin reads in $src"
 
   # $TMPDIR rather than beside the destination, which is usually an NFS share
   # to a ZFS filesystem: incredibly slow, and memory-stressful for ZFS.
@@ -87,7 +92,7 @@ from-archive() {  # ARCHIVE
     fi
     7zz e -bso0 -bsp2 -o"$tmp" -- "$src" "$name" || exit
     if (( rvz )); then
-      mv -f -- "$tmp/${name:t}" "$dest"
+      mv -f -- "$tmp/${name:t}" "$dest" || exit
       hey.echo "$src:$name -> $dest"
     else
       convert "$tmp/${name:t}" "$dest"
@@ -120,8 +125,9 @@ for f in "$@"; do
     patched "$f"
     continue
   fi
-  case $(od -An -tx1 -N4 -- "$f" | tr -d ' \n') in
+  case $(hey.rom.magic "$f") in
     504b0304|377abcaf) from-archive "$f" ;;
     *)                 convert "$f" "$destdir/${f:t:r}.rvz" ;;
   esac
 done
+exit $failed

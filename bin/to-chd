@@ -4,8 +4,8 @@
 # 7z/zip of them) into a chd.
 #
 # SYNOPSIS:
-#   to-chd [--dvd] [--mem LIMIT] [-o PATH] TARGET
-#   to-chd -d [-o PATH] TARGET.chd
+#   to-chd [--dvd] [--mem LIMIT] [-o PATH] TARGET...
+#   to-chd -d [-o PATH] TARGET.chd...
 #   to-chd --patch FILE [--patch FILE]... [-o PATH] TARGET.chd...
 #
 # DESCRIPTION:
@@ -15,7 +15,9 @@
 #   psxtract-2, CD audio tracks included. Those were ATRAC3 on PSN, so they'll
 #   never hash like redump's; the data track does. A PSP game's pkg is unpacked
 #   the same way, into the UMD image inside, and packed as a DVD. A PS3 game's
-#   pkg (the kind with a rap) is to-iso's business; nothing PS3 reads a chd.
+#   pkg (the kind with a rap) is to-iso's business; the iso it makes packs fine
+#   here. RPCS3 only reads a chd of a decrypted iso, though, so a redump one
+#   will pack into something it can't open.
 #
 #   A 7z or zip is unpacked first (to $TMPDIR) and every cue or gdi in it
 #   converted; failing those, every loose image. One takes the archive's name;
@@ -34,7 +36,7 @@
 #     once to stack patches; they're applied in the order given.
 #   --dvd
 #     Use chdman createdvd instead of createcd, for PSP/PS2+ isos. Implied by a
-#     cso/zso.
+#     cso/zso or a PS3 iso.
 #   -o PATH @files
 #     Write the result there instead of beside TARGET. An existing directory
 #     takes it under its usual name; anything else is the name. Has to be a
@@ -48,8 +50,11 @@
 
 setopt err_exit pipe_fail extended_glob
 zparseopts -D -F -- -dvd=dvd d=decompress -patch+:=patch -mem:=mem o:=o || exit 1
-local f=$1
-[[ -f $f ]] || hey.abort "Not a file: $f"
+(( $# )) || hey.abort "Usage: to-chd [--dvd] [--mem LIMIT] [-o PATH] TARGET..."
+local f out= partial tmp failed=0
+for f in "$@"; do
+  [[ -f $f ]] || hey.abort "Not a file: $f"
+done
 
 local dest=${o[2]-}
 [[ $dest != */ || -d $dest ]] || hey.abort "Not a directory: $dest"
@@ -60,13 +65,27 @@ needdir() {  # WHY
   [[ -z $dest || -d $dest ]] || hey.abort "-o has to be a directory ($1): $dest"
 }
 
+(( $# < 2 )) || needdir "$# targets"
+writable() {
+  [[ ! -e $1 ]] && return
+  hey.error "Exists, skipping: $1"
+  failed=1
+  return 1
+}
+
 # A chd doesn't say what it is, except by which metadata tags it carries.
 if [[ $decompress ]]; then
-  case $(chdman info -i "$f") in
-    *"Tag='DVD '"*) chdman extractdvd -i "$f" -o "$(into "${f:r}.iso")" ;;
-    *"Tag='CHGD'"*) chdman extractcd -i "$f" -o "$(into "${f:r}.gdi")" ;;
-    *)              chdman extractcd -i "$f" -o "$(into "${f:r}.cue")" ;;
-  esac
+  local how ext
+  for f in "$@"; do
+    case $(chdman info -i "$f") in
+      *"Tag='DVD '"*) how=extractdvd ext=iso ;;
+      *"Tag='CHGD'"*) how=extractcd ext=gdi ;;
+      *)              how=extractcd ext=cue ;;
+    esac
+    out=$(into "${f:r}.$ext")
+    hey.echo "$f -> $out"
+    [[ ${HEYDRYRUN-} ]] || chdman $how -i "$f" -o "$out"
+  done
   return
 fi
 
@@ -74,17 +93,16 @@ fi
 # to a ZFS filesystem, which is incredibly slow (and memory-stressful for ZFS).
 # nix-shell's own TMPDIR may be long gone, though.
 [[ -d ${TMPDIR:-/tmp} ]] || unset TMPDIR
-local out= partial tmp
 tmp=$(mktemp -d)
 # $partial, because chdman doesn't pick up after itself if it dies midway. And
 # err_exit firing inside a function walks straight past this, hence every
-# `|| exit` below.
-trap 'rm -rf -- $tmp $partial' EXIT
-
-hex() { od -An -tx1 -N$1 -- "$2" | tr -d ' \n' }
+# `|| exit` below. A TERM walks past it too, unless told not to.
+cleanup() { rm -rf -- $tmp $partial }
+trap cleanup EXIT
+trap 'cleanup; exit 143' TERM
 
 pack() {  # createcd|createdvd: $f -> $out
-  [[ ! -e $out ]] || hey.abort "Exists: $out"
+  writable "$out" || return 0
   partial=$out
   # createdvd's default codecs include flac, which (as of 0.289) leaks ~5k for
   # every 2k hunk it's shown: 50G for a 15G iso, and the kernel shot it. It
@@ -103,11 +121,13 @@ if [[ $patch ]]; then
     [[ -f $p ]] || hey.abort "Not a file: $p"
     patches+=( "$p" )
   done
-  (( $# < 2 )) || needdir "$# chds"
   for chd in "$@"; do
-    [[ -f $chd ]] || hey.abort "Not a file: $chd"
     out=$(into "${chd:r} (patched).chd")
-    [[ ! -e $out ]] || hey.abort "Exists: $out"
+    writable "$out" || continue
+    if [[ ${HEYDRYRUN-} ]]; then
+      hey.echo "$chd -> $out"
+      continue
+    fi
     mkdir "$work"
     case $(chdman info -i "$chd") in
       *"Tag='DVD '"*)
@@ -125,12 +145,16 @@ if [[ $patch ]]; then
     pack $mode
     rm -rf -- "$work"
   done
-  return
+  exit $failed
 fi
 
 convert() {  # SRC DEST
   local f=$1 out=$2 dvd=$dvd magic
-  magic=$(hex 4 "$f") || exit
+  if [[ ${HEYDRYRUN-} ]]; then
+    hey.echo "$f -> $out"
+    return
+  fi
+  magic=$(hey.rom.magic "$f") || exit
 
   # PSN pkg, of a PSP game or a PSone Classic. Of the latter, one bin/cue per
   # disc comes out the other end. A single disc keeps the pkg's name; a set
@@ -160,6 +184,9 @@ convert() {  # SRC DEST
     return
   fi
 
+  # Before anything below spends a while decoding what there's no room for.
+  writable "$out" || return 0
+
   # CSO/ZSO: chdman can't read these, and only PSP ever used them.
   if [[ $magic == (4349534f|5a49534f) ]]; then
     local iso=$tmp/${f:t:r}.iso
@@ -167,6 +194,10 @@ convert() {  # SRC DEST
     maxcso --quiet --decompress "$f" -o "$iso" || exit
     f=$iso dvd=1
   fi
+
+  # A PS3 disc announces itself in its second sector, and a Blu-ray packed as a
+  # CD is 25G of chd that nothing will open.
+  [[ $(dd if="$f" bs=1 skip=2048 count=12 status=none) != PlayStation3 ]] || dvd=1
 
   if [[ $dvd ]]; then
     pack createdvd
@@ -195,7 +226,7 @@ convert() {  # SRC DEST
     local cue=${f:r}.cue
     if [[ ! -e $cue ]]; then
       local type hdr size
-      hdr=$(hex 16 "$f") || exit
+      hdr=$(hey.rom.magic "$f" 16) || exit
       size=$(stat -Lc %s "$f") || exit
       # A sync pattern means whole 2352-byte sectors; the mode is the byte after
       # the address.
@@ -221,34 +252,49 @@ convert() {  # SRC DEST
 }
 
 # An archive is unpacked whole, a cue being nothing without its bins.
-if [[ $(hex 4 "$f") == (504b0304|377abcaf) ]]; then
-  local name= rom
+from-archive() {  # ARCHIVE
+  local f=$1 out listing name rom
   local -a names roms
-  names=( ${(f)"$(7zz l -ba -slt -- "$f" | sed -n 's/^Path = //p')"} )
+  listing=$(7zz l -ba -slt -- "$f") || exit
+  names=( ${(f)"$(sed -n 's/^Path = //p' <<< $listing)"} )
   roms=( ${(M)names:#(#i)*.chd} )
   if (( $#roms )); then
     # 7zz won't rename what it extracts, and I won't do it for it.
     needdir "chds extracted as is"
     local dir=${dest:-${f:h}}
     for name in $roms; do
-      [[ ! -e $dir/${name:t} ]] || hey.abort "Exists: $dir/${name:t}"
+      writable "$dir/${name:t}" || return 0
     done
-    hey.echo "Already chds in there; extracting as is"
-    7zz e -bso0 -bsp2 -o"$dir" -- "$f" $roms
+    hey.echo "Already chds in $f; extracting as is"
+    [[ ! ${HEYDRYRUN-} ]] || return 0
+    7zz e -bso0 -bsp2 -o"$dir" -- "$f" $roms || exit
     return
   fi
-  7zz x -bso0 -bsp2 -o"$tmp/unpacked" -- "$f"
   # The sheets if there are any, since they claim everything else in there.
-  roms=( "$tmp"/unpacked/**/(#i)*.(cue|gdi)(N.) )
-  (( $#roms )) || roms=( "$tmp"/unpacked/**/(#i)*.(iso|cso|zso|cdi|bin|img|pkg)(N.) )
+  roms=( ${(M)names:#(#i)*.(cue|gdi)} )
+  (( $#roms )) || roms=( ${(M)names:#(#i)*.(iso|cso|zso|cdi|bin|img|pkg)} )
   (( $#roms )) || hey.abort "Nothing to convert in $f"
   (( $#roms < 2 )) || needdir "$#roms images"
+  [[ ${HEYDRYRUN-} ]] || 7zz x -bso0 -bsp2 -o"$tmp/unpacked" -- "$f" || exit
   for rom in $roms; do
     out=${f:h}/${rom:t:r}.chd
     (( $#roms > 1 )) || out=${f:r}.chd
-    convert "$rom" "$(into "$out")"
+    out=$(into "$out")
+    if [[ ${HEYDRYRUN-} ]]; then
+      hey.echo "$f:$rom -> $out"
+    else
+      convert "$tmp/unpacked/$rom" "$out"
+    fi
   done
-  return
-fi
+}
 
-convert "$f" "$(into "${f:r}.chd")"
+for f in "$@"; do
+  if [[ $(hey.rom.magic "$f") == (504b0304|377abcaf) ]]; then
+    from-archive "$f"
+  else
+    convert "$f" "$(into "${f:r}.chd")"
+  fi
+  # The next one's pkg or archive unpacks to the same names.
+  rm -rf -- "${tmp:?}"/*(DN)
+done
+exit $failed

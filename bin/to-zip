@@ -33,10 +33,18 @@ zparseopts -D -F -- f=force o:=outdir || exit 1
 [[ -z $outdir || -d $outdir[2] ]] || hey.abort "Not a directory: $outdir[2]"
 
 local pkg2zip="(callPackage <dotfiles/packages/pkg2zip.nix> {})"
+local src tmp partial failed=0
+# $partial, because bsdtar leaves half a zip behind when it meets a rar it
+# can't read. err_exit firing inside a function walks straight past this, hence
+# every `|| exit` below; so does a TERM, hence the second trap.
+cleanup() { rm -rf -- $tmp $partial }
+trap cleanup EXIT
+trap 'cleanup; exit 143' TERM
 
 writable() {
   [[ ! -e $1 || $force ]] && return
   hey.error "Exists, skipping (use -f): $1"
+  failed=1
   return 1
 }
 
@@ -49,8 +57,12 @@ from-archive() {
     return
   fi
   writable "$dest" || return 0
-  hey.do -! -p libarchive bsdtar -a -cf "$dest" @"$src"
   hey.echo "$src -> $dest"
+  # hey.do -! doesn't know about dry runs.
+  [[ ! ${HEYDRYRUN-} ]] || return 0
+  partial=$dest
+  hey.do -! -p libarchive bsdtar -a -cf "$dest" @"$src" || exit
+  partial=
 }
 
 from-pkg() {
@@ -61,29 +73,34 @@ from-pkg() {
   # pkg2zip names its own output and drops it in the cwd, so give it a scratch
   # directory. Beside the destination rather than in $TMPDIR: these run to
   # several GB, /tmp is usually a tmpfs, and it makes the final move a rename.
-  local tmp; tmp=$(mktemp -d -p "$destdir" .to-zip.XXXXXX)
-  # Not an always block: err_exit walks straight past those.
-  trap 'rm -rf -- "$tmp"' EXIT
+  if [[ ${HEYDRYRUN-} ]]; then
+    hey.echo "$1 -> $destdir/ (under a name of pkg2zip's choosing)"
+    return
+  fi
+  tmp=$(mktemp -d -p "$destdir" .to-zip.XXXXXX) || exit
   # rif2zrif prints "<content-id> <zRIF>"
-  local zrif; zrif=$(hey.do -! -p "$pkg2zip" rif2zrif "$rif")
-  (cd "$tmp" && hey.do -! -p "$pkg2zip" pkg2zip "$src" "${zrif##* }")
+  local zrif; zrif=$(hey.do -! -p "$pkg2zip" rif2zrif "$rif") || exit
+  (cd "$tmp" && hey.do -! -p "$pkg2zip" pkg2zip "$src" "${zrif##* }") || exit
 
   local -a zips=( "$tmp"/*.zip(N) )
   (( $#zips == 1 )) || hey.abort "pkg2zip didn't produce a zip"
   local dest=$destdir/${zips[1]:t}
-  writable "$dest" || return 0
-  mv -f -- "${zips[1]}" "$dest"
-  hey.echo "$1 -> $dest"
+  if writable "$dest"; then
+    mv -f -- "${zips[1]}" "$dest" || exit
+    hey.echo "$1 -> $dest"
+  fi
+  rm -rf -- "$tmp"
+  tmp=
 }
 
-local src
 for src in "$@"; do
   [[ -f $src ]] || hey.abort "Not a file: $src"
   # By magic, because macOS installers are .pkg too, and those are xars that
   # bsdtar reads just fine.
-  if [[ $(head -c4 -- "$src") == $'\x7fPKG' ]]; then
+  if [[ $(hey.rom.magic "$src") == 7f504b47 ]]; then
     from-pkg "$src"
   else
     from-archive "$src"
   fi
 done
+exit $failed

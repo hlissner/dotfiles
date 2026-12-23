@@ -17,6 +17,13 @@
   (test (zsh $? hey.requires zsh bash sh) true)
   (test (zsh $? hey.requires zsh bash doesnotexist > [stderr :null]) false))
 
+(deftest hey.rom.magic
+  (def f (hey/path/join (os/getenv "TMPDIR" "/tmp") (string "hey-magic-" (os/getpid))))
+  (spit f "\x7fPKG and the rest")
+  (defer (os/rm f)
+    (test (zsh $<_ hey.rom.magic ,f) "7f504b47")
+    (test (zsh $<_ hey.rom.magic ,f 6) "7f504b472061")))
+
 # wm.d's noctalia, notify-send and systemd-run stand-ins, which log their argv.
 (def- stubs (hey/path :test "hey/wm.d/bin"))
 (def- stub-log

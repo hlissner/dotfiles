@@ -11,10 +11,10 @@
 #   directories are merged into one tree. To nest one, graft it: `to-iso x.iso
 #   roms/=snes/`.
 #
-#   Recognizes a PSN pkg of a PS3 game becomes a decrypted disc image instead
-#   (which RPCS3 boots without installing), including the rap file. RAP defaults
-#   to the one named for the pkg's content ID, or the only one beside it. Won't
-#   work for all PS3 pkg files so test it before deleting the original!
+#   A PSN pkg of a PS3 game becomes a decrypted disc image instead (which RPCS3
+#   boots without installing), its rap included. RAP defaults to the one named
+#   for the pkg's content ID, or the only one beside it. Won't work for all PS3
+#   pkg files so test it before deleting the original!
 #
 #   A lone directory with a PS3_DISC.SFB in it is a dumped PS3 disc, and gets
 #   the same kind of image, minus all the decrypting (it has been already).
@@ -55,7 +55,10 @@ local partial tmp
 iso=${iso:a}
 [[ -d ${TMPDIR:-/tmp} ]] || unset TMPDIR
 tmp=$(mktemp -d)
-trap 'rm -rf -- $tmp $partial' EXIT
+cleanup() { rm -rf -- $tmp $partial }
+trap cleanup EXIT
+# A TERM doesn't run the EXIT trap.
+trap 'cleanup; exit 143' TERM
 
 # Everything below is chatty and prompts when it shouldn't. RPCS3 also fails an
 # assertion on its way out of a job well done, so I judge it by what it left

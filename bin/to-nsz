@@ -3,9 +3,9 @@
 # Compress Switch nsp and xci dumps into block-compressed nsz files.
 #
 # SYNOPSIS:
-#   to-nsz [-f] [-k DIR] FILE...
-#   to-nsz -d [-f] [-k DIR] FILE...
-#   to-nsz -m [-f] [-k DIR] FILE... LAST
+#   to-nsz [-f] [-k DIR] [-o DIR] [--min-savings SIZE] FILE...
+#   to-nsz -d [-f] [-k DIR] [-o DIR] FILE...
+#   to-nsz -m [-f] [-k DIR] [-o DIR] FILE... LAST
 #
 # DESCRIPTION:
 #   Block-compressed, because that's the only kind an emulator can run without
@@ -20,8 +20,8 @@
 #   Only prod.keys is needed. A title key travels in the nsp's own ticket, so
 #   title.keys never comes into it.
 #
-#   Everything is staged in a temp directory beside FILE, so an xci needs room
-#   for itself twice over.
+#   Everything is staged in a temp directory beside the result, so an xci needs
+#   room for itself twice over.
 #
 #   An nsp that was converted from an xci by something less careful has ncas
 #   that no longer hash to what its own metadata says, and nsz's verification
@@ -48,14 +48,25 @@
 #     Overwrite an existing output.
 #   -k DIR
 #     Where prod.keys lives. Default: ~/.switch, then Eden's keys directory.
+#   -o DIR @files
+#     Write to DIR instead of beside each FILE (or, with -m, beside LAST).
+#   --min-savings SIZE
+#     Settle for the nsp when the nsz is less than SIZE (100M, 1G) smaller than
+#     it. An xci's nsp is written where the nsz would have gone; a FILE that is
+#     the nsp stays as it is, or is copied to -o's DIR. Not with -d or -m.
 #
 # ARGUMENTS:
 #   * FILE @files
 
 setopt err_exit pipe_fail extended_glob
-zparseopts -D -F -- d=decompress f=force k:=keydir m=merge -merge=merge || exit 1
+zparseopts -D -F -- d=decompress f=force k:=keydir m=merge -merge=merge o:=outdir \
+  -min-savings:=savings || exit 1
 (( $# )) || hey.abort "Usage: to-nsz [-d] [-f] [-k DIR] FILE... | -m [-f] [-k DIR] FILE... LAST"
 [[ ! $merge || ! $decompress ]] || hey.abort "-m and -d don't go together"
+[[ ! $savings || ! $merge$decompress ]] || hey.abort "--min-savings doesn't go with -m or -d"
+local -i min was now
+[[ ! $savings ]] || min=$(numfmt --from=iec -- ${savings[2]}) || hey.abort "Not a size: ${savings[2]}"
+[[ ! $outdir || -d ${outdir[2]} ]] || hey.abort "Not a directory: ${outdir[2]}"
 
 local -a keys=( ${keydir[2]:-~/.switch}/prod.keys(N) )
 [[ $keydir ]] || keys+=( ${XDG_DATA_HOME:-~/.local/share}/eden/keys/prod.keys(N) )
@@ -64,7 +75,7 @@ local -a keys=( ${keydir[2]:-~/.switch}/prod.keys(N) )
 # nix-shell's own TMPDIR may be long gone.
 [[ -d ${TMPDIR:-/tmp} ]] || unset TMPDIR
 # Not `out` or `name`: nix-shell exports both, and redeclaring one prints it.
-local f to stem tmp home failed=0
+local f to stem dest nsp tmp home failed=0
 home=$(mktemp -d)
 cleanup() { rm -rf -- $home $tmp }
 trap cleanup EXIT
@@ -200,6 +211,7 @@ pack() {  # NSP|XCI DIR: leaves DIR/$stem.nsz, if nsz liked the look of it
 if [[ $merge ]]; then
   local last=${@[-1]} d part from n=0
   local dest=${last%.(nsp|xci|nsz)}.nsz
+  [[ ! $outdir ]] || dest=${outdir[2]}/${dest:t}
   local -a srcs=( "$@" ) parts
   local -A seen
   if [[ ! -e $last ]]; then
@@ -249,6 +261,11 @@ fi
 for f in "$@"; do
   [[ -f $f ]] || hey.abort "Not a file: $f"
 done
+taken() {  # DEST: unless it's $f itself, which --min-savings may leave be
+  [[ -e $1 && ! $force && ! $f -ef $1 ]] || return
+  hey.error "Exists, skipping (use -f): $1"
+  failed=1
+}
 for f in "$@"; do
   stem=${f:t:r}
   # nsz goes by extension too, and only in lowercase.
@@ -261,18 +278,17 @@ for f in "$@"; do
       failed=1
       continue ;;
   esac
-  if [[ -e ${f:r}.$to && ! $force ]]; then
-    hey.error "Exists, skipping (use -f): ${f:r}.$to"
-    failed=1
-    continue
-  fi
-  hey.echo "$f -> ${f:r}.$to"
+  dest=${outdir[2]:-${f:h}}/$stem.$to
+  ! taken "$dest" || continue
+  # The nsp this may come to instead has to have somewhere to go, too.
+  [[ ! $savings ]] || ! taken "${dest:r}.nsp" || continue
+  hey.echo "$f -> $dest"
   [[ ! ${HEYDRYRUN-} ]] || continue
 
   # nsz treats its output directory as a library: -w there deletes anything
   # with the same title id, and without it a namesake gets the job skipped. An
   # empty directory of its own spares me both, and any half-written leftovers.
-  tmp=$(mktemp -d -p "${f:h}" .to-nsz.XXXXXX)
+  tmp=$(mktemp -d -p "${dest:h}" .to-nsz.XXXXXX)
   if [[ $decompress ]]; then
     $nsz -D -o "$tmp" "$f"
   else
@@ -280,7 +296,23 @@ for f in "$@"; do
   fi
   # It exits 0 after skipping a file it didn't like the look of.
   [[ -f $tmp/$stem.$to ]] || hey.abort "nsz produced nothing for $f"
-  mv -f -- "$tmp/$stem.$to" "${f:r}.$to"
+  if [[ $savings ]]; then
+    # Against the nsp, not the xci, which is that plus an update partition and
+    # padding that were never going to be kept.
+    nsp=$f
+    [[ ${f:e} != xci ]] || nsp=$tmp/$stem.nsp
+    was=$(stat -Lc %s -- "$nsp")
+    now=$(stat -Lc %s -- "$tmp/$stem.nsz")
+    if (( was - now >= min )); then
+      hey.echo "Saved $(( (was - now) >> 20 ))M"
+    else
+      hey.echo "Only $(( (was - now) >> 20 ))M saved; keeping it an nsp"
+      to=nsp dest=${dest:r}.nsp
+      # By way of $tmp, so that it arrives whole or not at all.
+      [[ $f -ef $dest || -f $tmp/$stem.nsp ]] || cp -- "$f" "$tmp/$stem.nsp"
+    fi
+  fi
+  [[ $f -ef $dest ]] || mv -f -- "$tmp/$stem.$to" "$dest"
   rm -rf -- "$tmp"
 done
 exit $failed

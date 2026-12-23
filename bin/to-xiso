@@ -6,7 +6,11 @@
 #   to-xiso [-f] [-k] [-o DIR] ISO...
 #
 # DESCRIPTION:
-#   TODO
+#   A redump iso is a DVD-Video partition (the "put this in an Xbox" clip),
+#   then the game's own, padded out to 7G or so. An xiso is that second
+#   partition by itself, rebuilt without the padding, and it's what xemu (and a
+#   modded console) wants. The result lands beside ISO and the original is left
+#   alone.
 #
 # OPTIONS:
 #   -f
@@ -27,16 +31,26 @@ zparseopts -D -F -- f=force k=keep o:=outdir || exit 1
 (( $# )) || hey.abort "Usage: to-xiso [-f] [-k] [-o DIR] ISO..."
 [[ ! $outdir || -d ${outdir[2]} ]] || hey.abort "Not a directory: ${outdir[2]}"
 
-local f out tmp
-trap 'rm -rf -- $tmp' EXIT
+# Not `out`: nix-shell exports one, and redeclaring it prints it.
+local f dest tmp failed=0
+cleanup() { rm -rf -- $tmp }
+trap cleanup EXIT
+# A TERM doesn't run the EXIT trap.
+trap 'cleanup; exit 143' TERM
 for f in "$@"; do
   [[ -f $f ]] || hey.abort "Not a file: $f"
-  out=${outdir[2]:-${f:h}}/${f:t:r}.xiso
-  [[ ! -e $out || $force ]] || hey.abort "Exists (use -f): $out"
-  hey.echo "$f -> $out"
+done
+for f in "$@"; do
+  dest=${outdir[2]:-${f:h}}/${f:t:r}.xiso
+  if [[ -e $dest && ! $force ]]; then
+    hey.error "Exists, skipping (use -f): $dest"
+    failed=1
+    continue
+  fi
+  hey.echo "$f -> $dest"
   [[ ! ${HEYDRYRUN:-} ]] || continue
 
-  tmp=$(mktemp -d -- "${out:h}/.to-xiso.XXXXXX")
+  tmp=$(mktemp -d -- "${dest:h}/.to-xiso.XXXXXX")
   if [[ $keep ]]; then
     # Rewrite mode renames its input to NAME.old before it has so much as
     # checked that it's an Xbox disc, and leaves it that way when it isn't. So
@@ -49,9 +63,10 @@ for f in "$@"; do
     extract-xiso -q -c "$tmp/x" "$tmp/x.iso" || exit
   fi
   if [[ -f $tmp/x.iso ]]; then
-    mv -f -- "$tmp/x.iso" "$out"
+    mv -f -- "$tmp/x.iso" "$dest"
   else
     hey.warn "Already an xiso, skipping: $f"
   fi
   rm -rf -- "$tmp"
 done
+exit $failed

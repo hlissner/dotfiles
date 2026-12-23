@@ -1,0 +1,7 @@
+#!/usr/bin/env zsh
+# hey.rom.magic FILE [BYTES]
+#
+# Prints the first BYTES of FILE (4, unless told otherwise) in lowercase hex,
+# for telling a file by what it is rather than by what it's called.
+
+od -An -tx1 -N${2:-4} -- "$1" | tr -d ' \n'
