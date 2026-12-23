@@ -83,7 +83,7 @@ in {
   };
   ps3 = {
     fullname = "Sony PlayStation 3";
-    extensions = ".desktop .iso .ISO .ps3 .PS3 .ps3dir .PS3DIR";
+    extensions = ".chd .CHD .desktop .iso .ISO .ps3 .PS3 .ps3dir .PS3DIR";
     command = "%EMULATOR_RPCS3% --no-gui %ROM%";
   };
   gc = {
