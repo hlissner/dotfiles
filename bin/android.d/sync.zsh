@@ -9,9 +9,9 @@
 # DESCRIPTION:
 #   HOST is a handheld I can ssh into as root, which takes no unlocking:
 #   Retroid's firmware will run a script as root for the asking (SELinux being
-#   permissive on top). CARD, the root of a mounted SD card, is how a handheld
-#   with nothing on it becomes one (see SETUP). Everything here, and
-#   the rest of `hey .android` goes through that sshd.
+#   permissive on top), and so will AYN's. CARD, the root of a mounted SD card,
+#   is how a handheld with nothing on it becomes one (see SETUP). Everything
+#   here, and the rest of `hey .android` goes through that sshd.
 #
 #   Safe to re-run: every step looks at the device first and only acts on what
 #   differs, so a second run changes nothing and says so by saying nothing in
@@ -46,24 +46,20 @@
 #      Screen key, until I tell it otherwise in its own settings. It comes
 #      back by itself after a reboot.
 #
-#   4. On a Duo, leaves the latest Turnip driver for its Adreno 722 in
-#      Download/drivers/ on the card, still zipped: picking it is each
-#      emulator's own business, as is clearing out the ones before it.
+#   4. Leaves the latest Turnip driver for its Adreno in Download/drivers/ on
+#      the card, still zipped, for the emulators that no setup script (see 8)
+#      installs it into. Which driver that is, per handheld, is a table in
+#      _lib.zsh.
 #
-#   5. Leaves Cocoon's Interfacing icon pack in Download/icons/ on the card,
-#      if there's no such folder yet: an icon, a hero and a logo per platform,
-#      for Argosy's folders to wear. Mine to rearrange after that.
+#   5. Grants Obtainium the permissions it'd otherwise nag for.
 #
-#   6. Grants Obtainium, Argosy and RetroArch (if it's there) the permissions
-#      they'd otherwise nag for.
-#
-#   7. Flicks a few switches in Settings: charging stops at 80% and keeps to 5V,
+#   6. Flicks a few switches in Settings: charging stops at 80% and keeps to 5V,
 #      and five minutes into standby everything in the background is killed, bar
 #      Obtainium, Argosy and (on a Duo) that assistant. The screen goes dark
 #      after two minutes, to no screen saver, the theme is the dark one, and
 #      Location and the Floating Icon are off.
 #
-#   8. Has Obtainium track the apps in the table below and every emulator in
+#   7. Has Obtainium track the apps in the table below and every emulator in
 #      the Emulation Pack (and the nightlies only its source lists),
 #      uninstalled: which of them to install, and when, is a tap in Obtainium.
 #      The pack's are offered once, so one I've deleted from its list stays
@@ -71,12 +67,17 @@
 #      are kept to what's installed, the rest being more than GitHub answers
 #      for in an hour.
 #
-#   9. Points RetroArch (BIOS, file browser) at Bios/ and Roms/, once I've
-#      installed it.
+#   8. Runs every `hey .android setup APP` there is, each of which configures
+#      one app, if it's installed, the way I'd otherwise do by hand.
 #
-#   10. Gives Argosy my RomM server's address, if it has none, and nothing
-#       else: signing in to it is mine to do, as is RetroAchievements, there
-#       and in RetroArch.
+#      Asks for my RetroAchievements login if an emulator there isn't signed
+#      in to it yet (an empty username skips it). The password goes to
+#      retroachievements.org and no further: what the handheld gets is the
+#      token it's traded for.
+#
+#   9. Grants those apps the folders on the card they'd otherwise have me
+#      pick in the system's folder picker, and reboots the handheld if there
+#      were any to grant: the script in SETUP's step 4 is to be run again.
 #
 #   GitHub allows 60 unauthenticated API requests an hour and a run spends one
 #   on the pack and one for each of the two it installs (five in all on a Duo).
@@ -98,7 +99,7 @@
 #
 #   4. Put it back in the handheld and run the script: Settings > Handheld
 #      Settings > Advanced > Run script as root > Download/hey/root-sshd.sh
-#      on the card.
+#      on the card. On an Odin: Settings > Odin Settings > Run script as Root.
 #
 #      Must be done after every reboot.
 #
@@ -121,21 +122,14 @@
 # ARGUMENTS:
 #   * HOST @hosts
 
-romm=https://romm.home.lissner.net
 pubkey=${XDG_CONFIG_HOME:-$HOME/.config}/ssh/id_ed25519.pub
-cache=${XDG_CACHE_HOME:-$HOME/.cache}/hey/android
 pack=RJNY/Obtainium-Emulation-Pack
 obtainium=dev.imranr.obtainium
 retroarch=com.retroarch.aarch64
 argosy=com.nendo.argosy
 bdsa=com.stormpanda.betterdualscreenassistant
-turnip=sherft2607/turnip-adreno722-duo
-# Silk Pod, Cocoon's theme store, and the one pack of its I'm after. No Cocoon
-# on these; its site's Download button asks the same of the same place.
-silk=https://silk-pod-api.smokingteargas.workers.dev
-icons=interfacing-icon-pack-c90ecb
-data=/data/media/0/Android/data  # /sdcard's, minus the FUSE that won't chown
-hey=Download/hey  # on the card; the launcher below spells it out again
+
+source ${0:A:h}/_lib.zsh
 
 # package|where|Obtainium entry|APK filter|prereleases
 #
@@ -146,7 +140,7 @@ hey=Download/hey  # on the card; the launcher below spells it out again
 # Entry: nothing if the pack (or its src/apps/, which has the nightlies the
 #   pack leaves out) lists the app under its package id; the id
 #   it does use if not; or OWNER/REPO for a GitHub project it hasn't heard of,
-#   the whole URL for one on somebody's Forgejo.
+#   the whole URL for one on GitLab or somebody's Forgejo.
 # Filter: a regex over the release's APK names, for when there's more than
 #   one to an architecture. A leading ! inverts it. With two APKs to choose
 #   from Obtainium stops to ask, every update.
@@ -174,10 +168,16 @@ local -a apps=(
   'com.github.stenzek.duckstation|*'
   # One build per Android release it targets, and Obtainium only updates in
   # silence what targets within three of the device's own.
+  # A row per model, a | in the pattern being the end of it. The Nova's and
+  # the Odin's are guesses at what they'll call themselves, until they're here.
   'com.armsx2|*Pocket 6*||a13'
+  'com.armsx2|*Nova*||a13'
   'com.armsx2|*Duo*||a15'
+  'com.armsx2|*Odin*||a15'
   'com.armsx3|*Pocket 6*||a13'
+  'com.armsx3|*Nova*||a13'
   'com.armsx3|*Duo*||a15'
+  'com.armsx3|*Odin*||a15'
   # ARMSX1, which got to the name first.
   'com.nanodata.armsx|*'
   'info.cemu.cemu|*'
@@ -210,6 +210,13 @@ local -a apps=(
   'io.github.kyannon.gbads|*Duo*|kyannon/gba-ds'
   'com.khumam.gbaduo|*Duo*|khumam/gba-duo'
   'org.ppsspp.ppssppduo|*Duo*|mkaflowski/PPSSPP-Duo'
+  # Dolphin Duo. Even its one release is a debug build, which is what the
+  # suffix is, and why it sits beside Dolphin instead of on top of it. The
+  # prereleases are a rolling build per branch, so not those.
+  'org.dolphinemu.dolphinemu.debug|*Duo*|CMApex/dolphin-duo'
+  # DSnes: bsnes with a companion on the second screen, or just the companion
+  # with RetroArch running the game. A universal APK beside the arm64 one.
+  'com.sebappz.dsnes|*Duo*|zhelon/DSnes|arm64-v8a'
   # Not an emulator either, by its own account: recompiles a Switch dump into
   # an app. The id is its upstream's (nxnative) with a suffix, not its own.
   'dev.nxnative.android.peanuts|*|igawa6/peanuts-native'
@@ -219,6 +226,10 @@ local -a apps=(
   # Nor this: a launcher for ports that were recompiled, decompiled or built
   # from source, which fetches them itself.
   'io.github.kalasyan.recompa|*|kalasyan/recompa'
+  # PokeDaisy: the Game Boy Pokémon, with a companion on the second screen or
+  # beside the game. GitLab has no word for a prerelease, so its betas are
+  # offered like anything else, when one is the newest thing there.
+  'com.pokedaisy.app|*|https://gitlab.com/pokedaisy/pokedaisy'
   # Not an emulator: gives each of the Duo's panels its own white point, since
   # no two of them left the factory agreeing on one.
   'com.duotune|*Duo*|NouraWhyNot/DuoTune||pre'
@@ -227,40 +238,30 @@ local -a apps=(
   'com.kei.pulse|*'
   # udon's Sunshine on the other end. The root build wants a su I don't have.
   'com.limelight|*||nonRoot'
+  # Artemis, Moonlight's fork, on trial beside it. Half of what it adds wants
+  # Apollo on the other end, which udon can't run. One APK per architecture
+  # in its prereleases, one for all in its releases.
+  'com.limelight.noir|*||nonRoot_game-(arm64-v8a-pre-)?release'
+  # How worn the UFS is, by its own account. What a plain app isn't allowed to
+  # read, it exports a script for the firmware's root runner to fetch.
+  'local.flashscope|*|retro-citizen/FlashScope'
 )
-
-function root {  # COMMAND < STDIN
-  # Android's tools ahead of whatever else an older sshd of mine has on PATH.
-  hey.ssh $stage -o BatchMode=yes -o User=root -p $port $host "PATH=/system/bin:\$PATH; $*"
-}
-
-function dev {  # COMMAND
-  # ssh eats stdin, loops' included, unless it's given its own.
-  root "$@" </dev/null
-}
-
-function fail {  # MESSAGE
-  hey.error "  $*"
-  failed=1
-}
-
-function installed {  # PACKAGE
-  dev "test -d /data/data/$1"
-}
 
 function entry-for {  # PACKAGE [ENTRY] [FILTER] [PRERELEASES]
   # autoApkFilterByArch is Obtainium's default, but only where it gets to fill
   # the defaults in, and I'm not sure a link's import is such a place.
   jq -ce --arg pkg $1 --arg ref "${2-}" --arg filter "${3-}" --arg pre "${4-}" '
     (if $ref | contains("/")
-     then ($ref | startswith("https://")) as $forgejo
-       | {url: (if $forgejo then $ref else "https://github.com/\($ref)" end),
+     then ($ref | startswith("https://")) as $elsewhere
+       | {url: (if $elsewhere then $ref else "https://github.com/\($ref)" end),
           author: ($ref | split("/")[-2]), name: ($ref | split("/")[-1]),
           preferredApkIndex: 0,
           additionalSettings: "{\"autoApkFilterByArch\":true,\"versionDetection\":true}",
           categories: ["Emulator"],
           # What Obtainium calls any Forgejo, after the one it knew first.
-          overrideSource: (if $forgejo then "Codeberg" else "GitHub" end)}
+          overrideSource: (if $elsewhere | not then "GitHub"
+                           elif $ref | contains("//gitlab.com/") then "GitLab"
+                           else "Codeberg" end)}
      else [.[] | select(.id == (if $ref == "" then $pkg else $ref end))][0] end)
     | select(. != null)
     | .id = $pkg
@@ -274,13 +275,6 @@ function entry-for {  # PACKAGE [ENTRY] [FILTER] [PRERELEASES]
     | if $pre == "" then . else
         .additionalSettings |= (fromjson | .includePrereleases = true | tojson)
       end' $stage/catalog.json
-}
-
-function releases {  # OWNER/REPO -> FILE
-  local file=$cache/releases/${1:l:gs,/,_,}.json
-  # Kept a quarter of an hour, so doing the two handhelds one after the other
-  # (or the same one twice) doesn't eat the hour's allowance.
-  hey.fetch -m 15 $file "https://api.github.com/repos/$1/releases?per_page=10" && print -r -- $file
 }
 
 function github-apk {  # ENTRY
@@ -359,65 +353,6 @@ function install {  # SPEC
   changed=1
 }
 
-function allow {  # PACKAGE APPOP...
-  local op
-  installed $1 || return 0
-  for op in ${@:2}; do
-    [[ $(dev "appops get $1 $op") == *"$op: allow"* ]] && continue
-    hey.echo -c green "  $1: $op"
-    [[ ${HEYDRYRUN:-} ]] || dev "appops set --uid $1 $op allow" || fail "Couldn't allow it"
-  done
-}
-
-function notify {  # PACKAGE
-  # A runtime permission only since Android 13; before that there's no asking.
-  (( sdk >= 33 )) && installed $1 || return 0
-  [[ $(dev "dumpsys package $1") == *'POST_NOTIFICATIONS: granted=true'* ]] && return
-  hey.echo -c green "  $1: POST_NOTIFICATIONS"
-  [[ ${HEYDRYRUN:-} ]] || dev "pm grant $1 android.permission.POST_NOTIFICATIONS" \
-    || fail "Couldn't grant it"
-}
-
-function owner {  # PACKAGE [GROUP]
-  # Its uid, with the group everything under Android/data has (ext_data_rw).
-  dev "stat -c %u:${2:-1078} /data/data/$1"
-}
-
-function write {  # PACKAGE FILE MODE [>>] < CONTENT
-  local top=$data/$1 group=
-  # In its private data only the dir under the top is mine to hand back: the
-  # caches beside it have a group of their own.
-  [[ $2 == $data/* ]] || top=/data/data/$1/${${2#/data/data/$1/}%%/*} group=%g
-  # Whoever owns it writes it back out as it quits, over mine. Shot dead it
-  # can't. And root's files are root's, which is no use to the app.
-  dev "am force-stop $1"
-  # -R: on a fresh install mkdir made every dir on the way down.
-  root "mkdir -p ${2:h} && cat ${4:->}$2 && chown -R $(owner $1 $group) $top && chmod $3 $2" \
-    || fail "Couldn't write it"
-}
-
-function byte {  # N
-  printf "\\x$(printf %02x $1)"
-}
-
-function varint {  # N
-  local n=$1
-  while (( n > 127 )); do byte $(( n & 127 | 128 )); (( n >>= 7 )); done
-  byte $n
-}
-
-function pref {  # KEY STRING
-  # One entry of a Jetpack DataStore's PreferenceMap, which is protobuf: a
-  # map<string, Value>, where Value's field 5 is a string. Appended to the
-  # file it's a merge, protobuf letting the last of a map's duplicate keys
-  # win. Lengths under 128 except the outer one, hence the one sum.
-  local LC_ALL=C v=$(( 1 + ($#2 > 127 ? 2 : 1) + $#2 ))
-  byte 10; varint $(( 2 + $#1 + 1 + (v > 127 ? 2 : 1) + v ))
-  byte 10; varint $#1; print -rn -- $1
-  byte 18; varint $v
-  byte 42; varint $#2; print -rn -- $2
-}
-
 # The root sshd my handhelds get. `sshd-stage` leaves what belongs in $hey on a
 # card in $stage/hey.
 
@@ -431,7 +366,7 @@ launcher='for d in /mnt/media_rw/*/Download/hey; do /system/bin/sh $d/root-sshd.
 function sshd-stage {
   bundle || return
   mkdir -p $stage/hey
-  # Linked, not copied: it's 16M, and everything that reads it follows links.
+  # Linked, not copied: it's 18M, and everything that reads it follows links.
   ln -sf $cache/bundle.tar $stage/hey/bundle.tar
   print -r -- $launcher >$stage/hey/root-sshd.sh
   # What the payload needs of mine goes in front, so the rest can be sh as sh
@@ -555,11 +490,13 @@ function needed {  # ELF...
 
 function bundle {
   # Termux's sshd and rsync, with the libraries they ask for, as usr/ in a
-  # tar. Rebuilt only when the repo has a newer package of any of them.
+  # tar. And its sqlite3, Android having none: half of what these apps know is
+  # in a database (see _lib.zsh's `sql`). Rebuilt only when the repo has a
+  # newer package of any of them.
   local index=$cache/Packages src=$stage/debs/data/data/com.termux/files/usr out=$stage/bundle/usr f lib
   hey.requires ar readelf perl
   hey.fetch $index $termux/dists/stable/main/binary-aarch64/Packages || return
-  local -a debs=( ${(f)"$(awk -v want='openssh rsync' '
+  local -a debs=( ${(f)"$(awk -v want='openssh rsync sqlite' '
     /^Package: /  { p = $2 }
     /^Depends: /  { sub(/^Depends: /, ""); dep[p] = $0 }
     /^Filename: / { file[p] = $2 }
@@ -574,7 +511,7 @@ function bundle {
       for (p in done) print file[p] }' $index | sort)"} )
   (( $#debs > 2 )) || return
   # The number is this recipe's: bump it when what follows changes.
-  local -a made=( recipe-2 $debs )
+  local -a made=( recipe-3 $debs )
   [[ -s $cache/bundle.tar && ${(F)made} == "$(<$cache/bundle.debs)" ]] 2>/dev/null && return
   hey.echo "  building it from $#debs of Termux's packages"
   mkdir -p $cache/debs $stage/debs $out/{bin,libexec,lib,etc/ssh}
@@ -583,7 +520,7 @@ function bundle {
     ar p $cache/debs/${f:t} data.tar.xz | tar xJ -C $stage/debs || return
   done
   for f in $cache/debs/*(N); do (( $debs[(I)*/${f:t}] )) || rm -f $f; done
-  cp $src/bin/{sshd,ssh-keygen,rsync} $out/bin/ \
+  cp $src/bin/{sshd,ssh-keygen,rsync,sqlite3} $out/bin/ \
     && cp $src/libexec/{sshd-session,sshd-auth,sftp-server} $out/libexec/ \
     && cp $src/etc/ssh/moduli $out/etc/ssh/ || return
   # Each library under the name it's asked for by, the packages' own being
@@ -614,34 +551,10 @@ function bundle {
     && ! grep -aqE 'com\.termux/files/(usr|home)' $out/bin/* $out/libexec/* \
     || { hey.error "Couldn't repoint sshd at my prefix; has Termux moved its own?"; return 1 }
   # The same bytes from the same packages, whichever machine built it, or
-  # every handheld would get all 16M again for nothing.
+  # every handheld would get all 18M again for nothing.
   tar cf $cache/bundle.tar.part --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
       -C $stage/bundle usr && mv -f $cache/bundle.tar.part $cache/bundle.tar \
     && print -rl -- $made >$cache/bundle.debs
-}
-
-function icons-stage {
-  # The pack as Cocoon wants it is a dir per platform, each with the same
-  # three file names in it: no use to a file picker that shows me names. So
-  # flat, by platform, in $stage/icons: the icons, and heroes/ and logos/.
-  # Not beside the other zips in $cache, or the Turnip step sweeps it out.
-  local zip=$cache/icons/$icons.zip src=$stage/pack/assets/smart_folders/$icons/smart_folders
-  local kind dir f
-  local -A where=( icon . hero heroes logo logos )
-  hey.requires unzip
-  hey.fetch $zip $silk/assets/$icons/download || return
-  rm -rf $stage/pack $stage/icons
-  unzip -q $zip -d $stage/pack || return
-  for kind dir in ${(kv)where}; do
-    mkdir -p $stage/icons/$dir
-    for f in $src/by_platform/*/$kind.png(N); do
-      cp $f $stage/icons/$dir/${f:h:t}.png || return
-    done
-  done
-  # The one that isn't a platform's.
-  cp $src/favorites/icon.png $stage/icons/favorites-icon.png 2>/dev/null
-  local -a got=( $stage/icons/*.png(N) )
-  (( $#got )) || { hey.error "  No icons where the pack had them; layout changed?"; return 1 }
 }
 
 function track {
@@ -718,35 +631,18 @@ function track {
   fi
   # Or every check asks GitHub about all seventy of them, uninstalled or not,
   # on an allowance of sixty an hour.
-  local xml=/data/data/$obtainium/shared_prefs/FlutterSharedPreferences.xml
-  local only='<boolean name="flutter.onlyCheckInstalledOrTrackOnlyApps" value="true" />'
-  local old
-  old=$(dev "cat $xml 2>/dev/null")
-  if [[ $old != *$only* ]]; then
-    hey.echo -c green "  only checks what's installed"
-    if [[ ! ${HEYDRYRUN:-} ]]; then
-      # No file before its first launch, and Android's way of writing an
-      # empty one has no </map> to put anything in front of.
-      old=${${old:-<map />}/<map \/>/$'<map>\n</map>'}
-      local -a lines=( ${(f)old} )
-      lines=( ${lines:#*flutter.onlyCheckInstalledOrTrackOnlyApps*} )
-      lines[${lines[(ie)</map>]}]=( "    $only" '</map>' )
-      print -rl -- $lines | write $obtainium $xml 660
-    fi
-  fi
+  apply $obtainium /data/data/$obtainium/shared_prefs/FlutterSharedPreferences.xml 660 prefs \
+    'boolean|flutter.onlyCheckInstalledOrTrackOnlyApps|true'
   # Has it notice what I installed behind its back, and what there is to.
   [[ $changed ]] && dev "am start -a android.intent.action.VIEW -d obtainium://refresh" >/dev/null
 }
 
-port=22  # what the root sshd listens on, and my ssh config expects of these
 zparseopts -D -F -- -clear=clear || exit 1
 (( $# )) || hey.abort "No card or host given"
 [[ -f $pubkey ]] || hey.abort "No $pubkey for the handheld to let in"
 
 hey.requires curl jq ssh tar
 
-stage=$(mktemp -d) || exit 1
-trap 'rm -rf $stage' EXIT
 mkdir -p $cache
 
 # Both looked over before anything's fetched: a typo shouldn't cost me the
@@ -759,13 +655,7 @@ for target in "${@%/}"; do
   mountpoint -q $target || hey.abort "$target isn't a mounted card"
   mounts+=( $target )
 done
-for host in $hosts; do
-  # The uid, not the name: Termux's sshd lets anyone in as "root".
-  [[ $(dev 'id -u' 2>/dev/null) == 0 ]] || hey.abort \
-    "No root sshd on $host. Run $hey/root-sshd.sh off its SD card: Settings > Handheld" \
-    "Settings > Advanced > Run script as root. A card without one gets it from" \
-    "\`hey .android sync CARD\`."
-done
+for host in $hosts; do rooted; done
 
 hey.echo -c blue "# Fetching the root sshd"
 sshd-stage || hey.abort "Couldn't put the sshd bundle together"
@@ -785,8 +675,8 @@ for target in $mounts; do
     [[ ${HEYDRYRUN:-} ]] || mkdir $target/$dir
   done
   [[ ${HEYDRYRUN:-} ]] || sync
-  hey.echo "Put it in the handheld, then: Settings > Handheld Settings > Advanced > Run script" \
-    "as root > $hey/root-sshd.sh on the card. After that it's \`hey .android sync HOST\`."
+  hey.echo "Put it in the handheld and run $hey/root-sshd.sh off it: $runner." \
+    "After that it's \`hey .android sync HOST\`."
 done
 (( $#hosts )) || exit 0
 
@@ -815,22 +705,16 @@ jq -s '.[0].apps as $pack
 
 failed=
 for host in $hosts; do
-  model=$(dev "getprop ro.product.model")
-  sdk=$(dev "getprop ro.build.version.sdk")
+  probe; carded=$?
   echo
   hey.echo -c blue "# Provisioning $model ($host)"
   changed=
 
   hey.echo "SD card"
-  local -a cards=( ${(M)${(f)"$(dev "sm list-volumes public")"}:#* mounted *} )
-  sd=${cards[1]##* }
-  if [[ ! $sd ]]; then
+  if (( carded )); then
     fail "No SD card in it, and that's where everything goes"
     continue
   fi
-  # The card as root sees it, without the FUSE in between.
-  card=/mnt/media_rw/$sd
-  sd=/storage/$sd
   for dir in Bios Roms; do
     dev "test -d $card/$dir" && continue
     hey.echo -c green "  $sd/$dir"
@@ -859,21 +743,14 @@ for host in $hosts; do
     fetch $spec && install $spec || failed=1
   done
 
-  if [[ $model == *Duo* ]]; then
+  # For the emulators that have no setup script to install it for them.
+  if driver; then
     hey.echo "Turnip driver"
-    url=
-    file=$(releases $turnip) \
-      && url=$(jq -er 'first(.[] | select(.draft or .prerelease | not) | .assets[]
-                             | select(.name | test("\\.zip$"; "i")) | .browser_download_url)' $file)
-    drivers=$card/Download/drivers
-    zip=$cache/${url:t}
-    if [[ ! $url ]]; then
-      fail "Couldn't find its latest release"
-    elif ! dev "test -f $drivers/${url:t}"; then
-      hey.echo -c green "  $sd/Download/drivers/${url:t}"
+    folder=$card/Download/drivers
+    if ! dev "test -f $folder/${driver:t}"; then
+      hey.echo -c green "  $sd/Download/drivers/${driver:t}"
       # Whole or not at all: an emulator handed half a zip won't say which half.
-      [[ ${HEYDRYRUN:-} ]] || { hey.fetch $zip $url && rm -f $cache/*.zip(Ne:'[[ $REPLY != $zip ]]':) \
-        && root "mkdir -p $drivers && cat >$drivers/.part && mv $drivers/.part $drivers/${url:t}" <$zip } \
+      [[ ${HEYDRYRUN:-} ]] || root "mkdir -p $folder && cat >$folder/.part && mv $folder/.part $folder/${driver:t}" <$driver \
         || fail "Couldn't put it there"
     fi
   fi
@@ -891,18 +768,6 @@ for host in $hosts; do
     fi
   fi
 
-  # Only if the folder's missing, never brought up to date: what's in it is
-  # mine to rename and throw out, and Argosy's tiles point at the files.
-  hey.echo "Icons"
-  dest=$card/Download/icons
-  if ! dev "test -d $dest"; then
-    hey.echo -c green "  $sd/Download/icons"
-    # Whole or not at all, or half a pack passes for one ever after.
-    [[ ${HEYDRYRUN:-} ]] || { icons-stage && tar c -C $stage/icons . \
-      | root "rm -rf $dest.part && mkdir -p $dest.part && tar x -o -C $dest.part && mv $dest.part $dest" } \
-      || fail "Couldn't put them there"
-  fi
-
   # Without these its background updates are a notification I have to tap.
   hey.echo "Permissions"
   allow $obtainium REQUEST_INSTALL_PACKAGES
@@ -911,13 +776,6 @@ for host in $hosts; do
     hey.echo -c green "  $obtainium: exempt from battery optimisation"
     [[ ${HEYDRYRUN:-} ]] || dev "dumpsys deviceidle whitelist +$obtainium" >/dev/null || fail "Couldn't exempt it"
   fi
-  # RetroArch (once I've installed it) and Argosy read plain paths, which off
-  # their own turf takes all-files access. Argosy's setup won't finish without
-  # the other two.
-  allow $retroarch MANAGE_EXTERNAL_STORAGE
-  allow $argosy MANAGE_EXTERNAL_STORAGE GET_USAGE_STATS
-  notify $argosy
-
   # Handheld Settings keeps its switches among Android's own and watches them,
   # so a put there is the switch flicked, sysfs and all. Packages it already
   # spares stay spared.
@@ -953,31 +811,14 @@ for host in $hosts; do
   hey.echo "Obtainium"
   installed $obtainium && track
 
-  hey.echo "RetroArch"
-  if installed $retroarch; then
-    cfg=$data/$retroarch/files/retroarch.cfg
-    old=$(dev "cat $cfg 2>/dev/null")
-    local -a lines=( ${(f)old} ) want=(
-      system_directory $sd/Bios
-      rgui_browser_directory $sd/Roms
-    )
-    # (i) is one past the end when there's no such line, which appends.
-    for key value in "$want[@]"; do lines[${lines[(i)$key = *]}]="$key = \"$value\""; done
-    if [[ ${(F)lines} != $old ]]; then
-      hey.echo -c green "  ${cfg#$data/}"
-      [[ ${HEYDRYRUN:-} ]] || print -rl -- $lines | write $retroarch $cfg 660
-    fi
-  fi
+  # Each for one app, and nothing to say about one that isn't installed.
+  for f in ${0:A:h}/setup.d/*.zsh(N); do
+    HEYANDROIDSTAGE=$stage $f $host || failed=1
+  done
 
-  # Its settings are a DataStore in its private data. The address alone is a
-  # field filled in on its sign-in screen; it takes a token too before Argosy
-  # calls itself signed in.
-  hey.echo "Argosy"
-  prefs=/data/data/$argosy/files/datastore
-  if installed $argosy && ! dev "grep -aqs romm_url $prefs/*.preferences_pb"; then
-    hey.echo -c green "  romm_url = $romm"
-    [[ ${HEYDRYRUN:-} ]] || pref romm_url $romm | write $argosy $prefs/settings.preferences_pb 600 '>>'
-  fi
+  # Last, since it ends in a reboot.
+  hey.echo "Folders"
+  grant
 done
 
 # What I no longer install, and yesterday's build of what I do.
