@@ -1,0 +1,253 @@
+#!/usr/bin/env zsh
+# Convert a rom (or a zip/7z of one) into the format I keep for its platform.
+#
+# SYNOPSIS:
+#   mkrom [-o DIR] [--min-savings SIZE] PLATFORM FILE...
+#
+# DESCRIPTION:
+#   A front door for the to-* scripts, so I needn't remember which one a
+#   platform wants, nor with what flags. The result lands beside FILE and the
+#   original is left alone. A FILE that's what I'd have made of it anyway is
+#   left be (or, with -o, copied there). One that fails, or whose result is
+#   already there, is skipped; the rest carry on and I exit non-zero.
+#
+#   An archive is looked into first. One that already holds the right format is
+#   merely unpacked; otherwise whatever is in there gets converted. A lone rom
+#   takes the archive's name; several keep their own. Where zip *is* the right
+#   format (the cartridge systems, arcade romsets, the Vita) a zip is done
+#   before it started, and a 7z or rar is rewritten as one.
+#
+#   Switch games are compressed to find out whether it was worth it: an nsz that
+#   saves less than --min-savings is thrown away again and the nsp kept. An xci
+#   in that position comes back as an nsp, the library having no use for xcis.
+#
+# OPTIONS:
+#   -o DIR @files
+#     Write to DIR instead of beside each FILE.
+#   --min-savings SIZE
+#     What an nsz has to save over its nsp to be worth keeping. Default: 100M.
+#
+# ARGUMENTS:
+#   1 PLATFORM
+#     3ds       -- zcci, from a cia, cci or 3ds
+#     arcade    -- zip, as is
+#     dc        -- chd
+#     gba       -- zip
+#     genesis   -- zip
+#     n64       -- zip
+#     nds       -- zip
+#     neogeomvs -- zip, as is
+#     nes       -- zip
+#     ngc       -- rvz
+#     pico      -- p8.png, as is
+#     pico-8    -- the same
+#     ps2       -- chd
+#     ps3       -- chd, from an iso or a pkg
+#     psp       -- chd, from an iso, cso or pkg
+#     psvita    -- zip, from a pkg
+#     psx       -- chd
+#     saturn    -- chd
+#     snes      -- zip
+#     switch    -- nsz or nsp, from an nsp or xci
+#     switch-2  -- nup, as is
+#     wii       -- rvz
+#     xbox      -- xiso, from an iso
+#   * FILE @files
+
+setopt err_exit pipe_fail extended_glob
+zparseopts -D -F -- o:=outdir -min-savings:=savings || exit 1
+(( $# >= 2 )) || hey.abort "Usage: mkrom [-o DIR] [--min-savings SIZE] PLATFORM FILE..."
+[[ ! $outdir || -d ${outdir[2]} ]] || hey.abort "Not a directory: ${outdir[2]}"
+hey.requires 7zz
+
+local platform=$1 to
+shift
+case $platform in
+  3ds)                        to=zcci ;;
+  dc|psx|saturn|ps2|psp|ps3)  to=chd ;;
+  ngc|wii)                    to=rvz ;;
+  xbox)                       to=xiso ;;
+  switch)                     to=nsz ;;
+  switch-2)                   to=nup ;;
+  pico|pico-8)                to=p8.png ;;
+  psvita|gba|genesis|n64|nds|nes|snes|arcade|neogeomvs) to=zip ;;
+  *) hey.abort "Not a platform I keep roms for: $platform (see hey help .mkrom)" ;;
+esac
+# What to fish out of an archive that none of the to-* scripts will open
+# themselves.
+local -A from=( zcci '(cia|cci|3ds)' nsz '(nsp|xci)' xiso iso chd pkg zip pkg )
+
+local -i min
+min=$(numfmt --from=iec -- ${savings[2]:-100M}) || hey.abort "Not a size: ${savings[2]}"
+
+# The siblings by path, not off $PATH, where the installed copies may be older
+# than the ones this was written against.
+local bin=${0:a:h} f destdir tmp work partial failed=0
+cleanup() { rm -rf -- $tmp $work $partial }
+trap cleanup EXIT
+trap 'cleanup; exit 143' TERM
+
+# A sibling that fails, or skips what's already there (they exit the same way),
+# costs me that file and not the batch.
+run() {  # TO-SCRIPT ARGS...
+  "$bin/$@" && return
+  failed=1
+  return 1
+}
+
+writable() {
+  [[ ! -e $1 ]] && return
+  hey.error "Exists, skipping: $1"
+  failed=1
+  return 1
+}
+
+keep() {  # SRC: it's what I'd have made of it
+  local dest=$destdir/${1:t}
+  if [[ $1 -ef $dest ]]; then
+    hey.echo "Already as it should be: $1"
+    return
+  fi
+  writable "$dest" || return 0
+  hey.echo "$1 -> $dest"
+  [[ ! ${HEYDRYRUN-} ]] || return 0
+  partial=$dest
+  # Mine to move only if I unpacked it.
+  if [[ -n $tmp && $1 == $tmp/* ]]; then
+    mv -- "$1" "$dest" || exit
+  else
+    cp -- "$1" "$dest" || exit
+  fi
+  partial=
+}
+
+convert() {  # ROM
+  local src=$1 dest=$destdir/${1:t:r}.$to
+  local -a dvd
+  if [[ ${src:l} == *.$to ]]; then
+    keep "$src"
+    return
+  fi
+  # The always, for every `|| return` on the way down.
+  {
+    case $to in
+      nup|p8.png) hey.abort "Not a $to, and nothing I have makes one: $src" ;;
+      nsz)
+        # to-nsz does the weighing, and minds what's in its own way.
+        [[ ${src:e} == (nsp|xci) ]] || hey.abort "Not an nsp or xci (lowercase, nsz being particular): $src"
+        run to-nsz --min-savings $min -o "$destdir" "$src" || return 0 ;;
+      zcci|rvz|xiso)
+        writable "$dest" || return 0
+        run to-$to -o "$destdir" "$src" || return 0 ;;
+      chd)
+        writable "$dest" || return 0
+        # A PS3 pkg looks just like a PSP one to to-chd, which would then spend
+        # a while finding out it isn't.
+        if [[ $platform == ps3 && $(hey.rom.magic "$src") == 7f504b47 ]]; then
+          [[ ! ${HEYDRYRUN-} ]] || { hey.echo "$src -> $dest"; return 0 }
+          work=$(mktemp -d -p "$destdir" .mkrom.XXXXXX) || exit
+          run to-iso "$work/${src:t:r}.iso" "$src" || return 0
+          src=$work/${src:t:r}.iso
+        fi
+        # An iso doesn't say which kind of disc it was, and to-chd assumes a CD.
+        [[ $platform != (ps2|psp) || ${src:l} != *.iso ]] || dvd=( --dvd )
+        run to-chd $dvd -o "$destdir" "$src" || return 0 ;;
+      zip)
+        # pkg2zip names a Vita zip itself, after what the pkg says it is.
+        if [[ $platform == psvita ]]; then
+          [[ $(hey.rom.magic "$src") == 7f504b47 ]] || hey.abort "Not a pkg: $src"
+          run to-zip -o "$destdir" "$src" || return 0
+          return 0
+        fi
+        # A romset is a zip of many files with names MAME knows; one loose file
+        # in a zip of my own making is neither.
+        [[ $platform != (arcade|neogeomvs) ]] || hey.abort "Not a romset: $src"
+        writable "$dest" || return 0
+        hey.echo "$src -> $dest"
+        [[ ! ${HEYDRYRUN-} ]] || return 0
+        partial=$dest
+        # By absolute path, or 7zz stores the directories it was given, too.
+        7zz a -tzip -mx=9 -bso0 -bsp2 -- "$dest" "${src:a}" || exit
+        partial= ;;
+    esac
+  } always {
+    rm -rf -- $work
+    work=
+  }
+}
+
+from-archive() {  # ARCHIVE KIND
+  local src=$1 kind=$2 listing rom new wanted=${from[$to]:-$to}
+  local -a names roms dvd
+  if [[ $kind != rar ]]; then
+    listing=$(7zz l -ba -slt -- "$src") || exit
+    names=( ${(f)"$(sed -n 's/^Path = //p' <<< $listing)"} )
+  elif [[ $to != zip ]]; then
+    hey.abort "Can't look inside a rar: $src"
+  fi
+
+  # The ones that open archives themselves, and do it better than I would: a
+  # cue wants its bins, and an rvz already in there is only unpacked.
+  case $to in
+    zip)
+      if [[ $platform != psvita || -z ${(M)names:#(#i)*.pkg} ]]; then
+        if [[ $kind == zip ]]; then
+          keep "$src"
+        else
+          run to-zip -o "$destdir" "$src" || :
+        fi
+        return 0
+      fi ;;
+    chd)
+      if [[ $platform != ps3 || -n ${(M)names:#(#i)*.(iso|chd)} ]]; then
+        [[ $platform != (ps2|psp) || -z ${(M)names:#(#i)*.iso} ]] || dvd=( --dvd )
+        run to-chd $dvd -o "$destdir" "$src" || :
+        return 0
+      fi ;;
+    rvz)
+      run to-rvz -o "$destdir" "$src" || :
+      return 0 ;;
+    zcci)
+      if [[ $kind == zip && -z ${(M)names:#(#i)*.zcci} ]]; then
+        run to-zcci -o "$destdir" "$src" || :
+        return 0
+      fi ;;
+  esac
+
+  roms=( ${(M)names:#(#i)*.$to} )
+  (( $#roms )) || roms=( ${(M)names:#(#i)*.${~wanted}} )
+  (( $#roms )) || hey.abort "Nothing for $platform in $src"
+  if [[ ${HEYDRYRUN-} ]]; then
+    hey.echo "$src: would unpack and convert ${(j:, :)roms}"
+    return
+  fi
+  # Beside the output, since /tmp is RAM and these run to several GB. All of
+  # it, because a pkg is no use without the rap or work.bin next to it.
+  tmp=$(mktemp -d -p "$destdir" .mkrom.XXXXXX) || exit
+  7zz x -bso0 -bsp2 -o"$tmp" -- "$src" || exit
+  for rom in "$tmp"/${^roms}; do
+    # A lone rom takes the archive's name, unless it's the finished article.
+    # And a lowercase extension, which is the only kind nsz will look at.
+    new=${rom:r}
+    (( $#roms > 1 )) || [[ ${rom:l} == *.$to ]] || new=${rom:h}/${src:t:r}
+    new+=.${rom:e:l}
+    [[ $rom == $new ]] || mv -- "$rom" "$new" || exit
+    convert "$new"
+  done
+  rm -rf -- "$tmp" || exit
+  tmp=
+}
+
+for f in "$@"; do
+  [[ -f $f ]] || hey.abort "Not a file: $f"
+done
+for f in "$@"; do
+  destdir=${outdir[2]:-${f:h}}
+  case $(hey.rom.magic "$f") in
+    504b0304) from-archive "$f" zip ;;
+    377abcaf) from-archive "$f" 7z ;;
+    52617221) from-archive "$f" rar ;;
+    *)        convert "$f" ;;
+  esac
+done
+exit $failed
