@@ -51,7 +51,7 @@ function fail {  # MESSAGE
 function rooted {  # (of $host)
   # The uid, not the name: Termux's sshd lets anyone in as "root".
   [[ $(dev 'id -u' 2>/dev/null) == 0 ]] || hey.abort \
-    "No root sshd on $host. Run $hey/root-sshd.sh off its SD card: $runner." \
+    "No root sshd on $host. A boot normally brings it back on its own; if this is the first run, or the firmware has no boot hook, run $hey/root-sshd.sh off its SD card: $runner." \
     "A card without one gets it from \`hey .android sync CARD\`."
 }
 

@@ -35,6 +35,9 @@
 #
 #   2. Brings Download/hey/ on that card up to date, for the next boot: a new
 #      key of mine, a newer sshd, or a new idea of what the script should do.
+#      Where the firmware has a boot hook for it (Retroid's does), also installs
+#      /data/boot_start.sh, which its root daemon reruns on every boot -- so a
+#      reboot brings the sshd back by itself, no Settings detour (see SETUP).
 #
 #   3. Installs Obtainium and Argosy, each at its latest release, Argosy with
 #      Obtainium named as its installer, which is what lets Obtainium update
@@ -101,7 +104,10 @@
 #      Settings > Advanced > Run script as root > Download/hey/root-sshd.sh
 #      on the card. On an Odin: Settings > Odin Settings > Run script as Root.
 #
-#      Must be done after every reboot.
+#      Once, now, to get the sshd up. The sync in step 5 then installs
+#      /data/boot_start.sh, which the firmware's root daemon reruns on every
+#      boot -- so later reboots bring the sshd back on their own. On a handheld
+#      whose firmware has no such hook, this stays a per-reboot chore.
 #
 #   5. From here: `hey .android sync HOST`.
 #
@@ -191,6 +197,8 @@ local -a apps=(
   # The pack's own, both, but in the table they survive my deleting them.
   'com.rfandango.haku_x|*'
   'xendroid.compose|*'
+  # The original Xbox, which the pack has nothing for.
+  'com.crazyriddler.xbased|*|crazyriddler/xbased'
   # Not an emulator by the pack's reckoning, so it'd never offer it. Three of
   # its four APKs pose as a benchmark; the one that doesn't has no name to
   # filter on but the absence of theirs.
@@ -362,6 +370,20 @@ oled=/sys/class/enhance_color_class/enhance_color_device/enhance_color
 # variable, redirect or heredoc outlives its line. Hence one line, which runs
 # the rest properly, from whichever card it's on.
 launcher='for d in /mnt/media_rw/*/Download/hey; do /system/bin/sh $d/root-sshd.payload >$d/root-sshd.log 2>&1; done'
+# Same launcher, for the firmware's own hand: Retroid's root daemon (pservice)
+# reruns /data/boot_start.sh as root on every sys.boot_completed, so the handheld
+# brings its own sshd up after a reboot without the Settings detour. A proper
+# script this time -- pservice feeds it to sh whole, not a line at a time -- and
+# one that waits, since boot_completed can beat vold's mount of the card.
+boot_start='#!/system/bin/sh
+# Installed by `hey .android sync`: pservice runs this as root on boot_completed.
+i=0
+until set -- /mnt/media_rw/*/Download/hey/root-sshd.payload; [ -f "$1" ]; do
+  i=$((i+1)); [ $i -ge 30 ] && exit 0; sleep 2
+done
+for d in /mnt/media_rw/*/Download/hey; do
+  /system/bin/sh "$d/root-sshd.payload" >"$d/root-sshd.log" 2>&1
+done'
 
 function sshd-stage {
   bundle || return
@@ -730,6 +752,20 @@ for host in $hosts; do
     hey.echo -c green "  $sd/$hey"
     [[ ${HEYDRYRUN:-} ]] || tar ch -C $stage/hey $sshd \
       | root "mkdir -p $card/$hey && tar x -o -C $card/$hey" || fail "Couldn't write it"
+  fi
+
+  # The firmware's own boot hook, where it has one: pservice reruns this as root
+  # on every boot, so from here on a reboot no longer needs the Settings > Run
+  # script as root detour. The grep is the handshake -- no hook, no promise.
+  if dev 'grep -aq "sh /data/boot_start.sh" /system/bin/pservice 2>/dev/null'; then
+    hey.echo "Boot autostart"
+    theirs=$(dev "sha256sum /data/boot_start.sh 2>/dev/null | cut -d' ' -f1")
+    ours=$(print -rn -- $boot_start | sha256sum | cut -d' ' -f1)
+    if [[ $theirs != $ours ]]; then
+      hey.echo -c green "  /data/boot_start.sh"
+      [[ ${HEYDRYRUN:-} ]] || print -rn -- $boot_start \
+        | root "cat >/data/boot_start.sh && chmod 700 /data/boot_start.sh" || fail "Couldn't install it"
+    fi
   fi
 
   local -a mine=()
