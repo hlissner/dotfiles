@@ -104,7 +104,7 @@ in {
       let eval = systems: evalConfig [{ modules.games.emulators = {
             enable = true; rommix.enable = true; romsDir = "/nas/roms"; inherit systems;
           }; }];
-          shimmed = c: any (p: hasInfix "eglantine-is-lichii" (p.buildCommand or "")) c.user.packages;
+          shimmed = c: any (p: hasInfix "-eglantine/bin" (p.buildCommand or "")) c.user.packages;
           linked = c: c.home.dataLink ? eglantine;
           with2 = eval { switch2 = {}; };
           without = eval { switch = {}; };
