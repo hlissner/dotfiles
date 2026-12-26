@@ -26,8 +26,8 @@ let
     })
     (fetchFromGitHub {
       owner = "janet-lang"; repo = "spork";
-      rev = "c55a6f242bee5d22e8d8448905ef2d166bdfa913";
-      hash = "sha256-2pzgNOmkHIjkORKwxOvUTWZeZaztME+XqALnSloYB0w=";
+      rev = "6771a2ddb9c631fa7098db7447cecbbfdc942ede";
+      hash = "sha256-58yBYqn++v0Dd57KdXoMWE4UP4QD9NT6ZFnGxNAAHdg=";
     })
     (fetchFromGitHub {
       owner = "janet-lang"; repo = "sqlite3";
