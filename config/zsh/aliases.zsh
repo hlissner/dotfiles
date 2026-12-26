@@ -21,6 +21,17 @@ autoload -U zmv
 
 function mkcd { mkdir "$1" && cd "$1"; }; compdef mkcd=mkdir
 
+# notify CMD... -- notify me once the command completes.
+function notify {
+  local ret=$? t=$SECONDS
+  (( $# )) && { "$@"; ret=$? }
+  local type=info outcome=finished
+  (( ret )) && type=error outcome="failed ($ret)"
+  hey.notify -t 0 $type "${1:-Command} $outcome" \
+    "${1:+$* — $(( (SECONDS - t) / 60 ))m$(( (SECONDS - t) % 60 ))s}"
+  return $ret
+}; compdef _precommand notify
+
 function zman { PAGER="less -g -I -s '+/^       "$1"'" man zshall; }
 
 
