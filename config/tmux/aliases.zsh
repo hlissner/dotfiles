@@ -5,9 +5,9 @@ alias tl='tmux ls'
 alias tm='tmuxinator'
 
 if [[ -n $TMUX ]]; then # From inside tmux
-  alias tr="tmux rename-window"
+  alias trw="tmux rename-window"
   alias trs="tmux rename-session"
-  alias tf='tmux find-window'
+  alias tfw='tmux find-window'
   # Detach all other clients to this session
   alias mine='tmux detach -a'
   # Send command to other tmux window

@@ -14,8 +14,8 @@ stdenv.mkDerivation {
   src = fetchFromGitHub {
     owner = "ps3dev";
     repo = "PSL1GHT";
-    rev = "d9a60321d3fec91bfd5c5e5db84ac0f7b9a3634b";
-    hash = "sha256-RC1VO56v6pMjTECIl9xUBS9TrpbwefFM2YpT865MXCA=";
+    rev = "41d7f239a79e6424846903ee22de644d2bfec217";
+    hash = "sha256-3zlC85qyI1GRc5EnIzmqEtbZw7mYVVhYBDAF4GF/eAU=";
   };
 
   sourceRoot = "source/tools/fself";
