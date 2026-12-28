@@ -9,6 +9,7 @@
 with lib;
 with self.lib;
 let cfg = config.modules.apps.browsers.librewolf;
+    fppTargets = "+AllTargets,-CSSPrefersColorScheme";
 in {
   options.modules.apps.browsers.librewolf = with types; {
     enable = mkBoolOpt false;
@@ -158,7 +159,7 @@ in {
             # list, so this is RFP minus the one thing I actually mind.
             "privacy.resistFingerprinting" = false;
             "privacy.fingerprintingProtection" = true;
-            "privacy.fingerprintingProtection.overrides" = "+AllTargets,-CSSPrefersColorScheme";
+            "privacy.fingerprintingProtection.overrides" = fppTargets;
             # 0 = dark, regardless of what GTK or the browser theme claims.
             "layout.css.prefers-color-scheme.content-override" = 0;
             # No need on pages I trust
@@ -175,11 +176,11 @@ in {
 
       home.configFile =
         let localDir = "librewolf/librewolf";
-            userjs = mkIf (cfg.settings != {} || cfg.extraConfig != "") {
+            userjs = settings: mkIf (settings != {} || cfg.extraConfig != "") {
               text = ''
                 ${concatStrings (mapAttrsToList (name: value: ''
                   user_pref("${name}", ${builtins.toJSON value});
-                '') cfg.settings)}
+                '') settings)}
                 ${cfg.extraConfig}
               '';
             };
@@ -202,7 +203,11 @@ in {
             Path=${cfg.profileName}.alt
           '';
 
-          "${localDir}/${cfg.profileName}.default/user.js" = userjs;
+          # An obscured clock can make some remotes reject the client (e.g.
+          # youtube and some banking sites).
+          "${localDir}/${cfg.profileName}.default/user.js" = userjs ({
+            "privacy.fingerprintingProtection.overrides" = "${fppTargets},-JSDateTimeUTC";
+          } // cfg.settings);
           "${localDir}/${cfg.profileName}.default/chrome/userChrome.css".text = ''
             @import url("file://${config.hey.configDir}/librewolf/userChrome.css");
             ${optionalString (cfg.userChrome != "") cfg.userChrome}
@@ -212,7 +217,7 @@ in {
             ${optionalString (cfg.userContent != "") cfg.userContent}
           '';
 
-          "${localDir}/${cfg.profileName}.alt/user.js" = userjs;
+          "${localDir}/${cfg.profileName}.alt/user.js" = userjs cfg.settings;
           "${localDir}/${cfg.profileName}.alt/chrome/userChrome.css".text = ''
             @import url("file://${config.hey.configDir}/librewolf/userChrome.css");
             ${optionalString (cfg.userChrome != "") cfg.userChrome}
