@@ -9,23 +9,20 @@ hey=Download/hey  # on the card; sync.zsh's launcher spells it out again
 runner="Settings > Handheld Settings > Advanced > Run script as root (on an Odin: Settings > Odin Settings > Run script as Root)"
 
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/hey/android
+# My dual screen devices
+dual='*Duo*,*Thor*'
 
 # model|OWNER/REPO|asset
 #
-# The Turnip each handheld's Adreno gets, in every emulator that takes one,
-# at its latest release. Model: a pattern for ro.product.model. Asset: a
-# regex for the one zip of a release that's it. The Nova's and the Odin's are
-# guesses at what they'll call themselves, until they're here; so is which of
-# StevenMX's many zips an Adreno 830 wants.
+# The right turnip driver for each Adreno GPU.
 drivers=(
   '*Duo*|sherft2607/turnip-adreno722-duo|\.zip$'
-  '*Pocket 6*|MrPurple666/purple-turnip|\.zip$'
-  '*Nova*|MrPurple666/purple-turnip|\.zip$'
+  '*Pocket 6*,*Nova*,*Thor*|MrPurple666/purple-turnip|\.zip$'
   '*Odin*|StevenMXZ/Adreno-Tools-Drivers|^Turnip_Gen8_V[0-9]+\.zip$'
 )
 
-# sync.zsh lends its own to the setup scripts it runs, and with it the one
-# ssh connection kept inside.
+# sync.zsh lends its own to the setup scripts it runs, and with it the one ssh
+# connection kept inside.
 if [[ ${HEYANDROIDSTAGE-} ]]; then
   stage=$HEYANDROIDSTAGE
 else
@@ -63,6 +60,13 @@ function probe {  # (of $host) -> $model $sdk $vol $sd $card
   # The card as apps see it, and as root does, without the FUSE in between.
   sd=/storage/$vol card=/mnt/media_rw/$vol
   [[ $vol ]]
+}
+
+function on {  # WHERE
+  # What every table's Where goes through: patterns for ro.product.model, any
+  # of them. Commas, a | being what ends the column.
+  local any="(${1//,/|})"
+  [[ $model == $~any ]]
 }
 
 function installed {  # PACKAGE
@@ -296,7 +300,7 @@ function driver {  # (for $model) -> $driver, the zip, and $driver_lib
   driver= driver_lib=
   for row in $drivers; do
     IFS='|' read -r where repo asset <<<$row
-    [[ $model == $~where ]] && break
+    on $where && break
     repo=
   done
   [[ $repo ]] || return 1
@@ -413,14 +417,14 @@ function expand {  # STRING, with {sd}, {vol} and {tree:PATH} filled in
 
 function configure {  # PACKAGE DIR MODE FORMAT ROW... ; ROW: where|file|...
   # A table of settings, one row each, onto the files under DIR they name.
-  # Where: a pattern for the model (ro.product.model) the row is for. The rest
-  # of a row is the FORMAT's own (see merge-*).
+  # Where: the models the row is for (see `on`). The rest of a row is the
+  # FORMAT's own (see merge-*).
   local row where file rest
   local -a files=()
   local -A rows=()
   for row in "${@:5}"; do
     IFS='|' read -r where file rest <<<$row
-    [[ $model == $~where ]] || continue
+    on $where || continue
     (( $+rows[$file] )) || files+=( $file )
     rows[$file]+=$(expand $rest)$'\x1f'
   done

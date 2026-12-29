@@ -43,11 +43,11 @@
 #      Obtainium named as its installer, which is what lets Obtainium update
 #      it later without asking.
 #
-#      On a Duo, Better Dual Screen Assistant too, the same way, and starts
-#      it if it isn't running. Started, it's enabled: it grants itself what
-#      it needs, puts the stock assistant to sleep and takes over the Dual
-#      Screen key, until I tell it otherwise in its own settings. It comes
-#      back by itself after a reboot.
+#      On a Duo or a Thor, Better Dual Screen Assistant too, the same way, and
+#      starts it if it isn't running. Started, it's enabled: it grants itself
+#      what it needs, puts the stock assistant to sleep and takes over the
+#      Dual Screen key (the Thor's AYN key), until I tell it otherwise in its
+#      own settings. It comes back by itself after a reboot.
 #
 #   4. Leaves the latest Turnip driver for its Adreno in Download/drivers/ on
 #      the card, still zipped, for the emulators that no setup script (see 8)
@@ -58,7 +58,7 @@
 #
 #   6. Flicks a few switches in Settings: charging stops at 80% and keeps to 5V,
 #      and five minutes into standby everything in the background is killed, bar
-#      Obtainium, Argosy and (on a Duo) that assistant. The screen goes dark
+#      Obtainium, Argosy and (on those two) that assistant. The screen goes dark
 #      after two minutes, to no screen saver, the theme is the dark one, and
 #      Location and the Floating Icon are off.
 #
@@ -83,7 +83,7 @@
 #      were any to grant: the script in SETUP's step 4 is to be run again.
 #
 #   GitHub allows 60 unauthenticated API requests an hour and a run spends one
-#   on the pack and one for each of the two it installs (five in all on a Duo).
+#   on the pack and one for each of the two it installs (five in all on a Duo or a Thor).
 #   $GITHUB_TOKEN, if set, lifts that.
 #
 # SETUP:
@@ -142,7 +142,8 @@ source ${0:A:h}/_lib.zsh
 # What Obtainium tracks, on top of the pack's emulators. Only $installs get
 # installed; the rest wait in its list for me.
 #
-# Where: a pattern for the model (ro.product.model) it belongs on.
+# Where: patterns for the model (ro.product.model) it belongs on, any of
+#   them, with commas between. $dual is the two-screened ones.
 # Entry: nothing if the pack (or its src/apps/, which has the nightlies the
 #   pack leaves out) lists the app under its package id; the id
 #   it does use if not; or OWNER/REPO for a GitHub project it hasn't heard of,
@@ -159,10 +160,10 @@ local -a apps=(
   # First, or there'd be no installer to name for the rest.
   "$obtainium|*|ImranR98/Obtainium|arm64-v8a-release"
   "$argosy|*|||pre"
-  # Better Dual Screen Assistant, in place of Retroid's own. Not an emulator,
-  # and nothing the pack has heard of. One of $installs, but only a Duo has
-  # a row for it.
-  "$bdsa|*Duo*|stormpanda/better-dual-screen-assistant"
+  # Better Dual Screen Assistant, in place of Retroid's own, or AYN's. Not an
+  # emulator, and nothing the pack has heard of. One of $installs, but only
+  # the two-screened have a row for it.
+  "$bdsa|$dual|stormpanda/better-dual-screen-assistant"
   # The front-end. Argosy is only here to fetch from RomM now.
   'app.gamenative|*||!legacy|pre'
   # A front-end by the pack's reckoning, not an emulator, so never offered.
@@ -174,16 +175,10 @@ local -a apps=(
   'com.github.stenzek.duckstation|*'
   # One build per Android release it targets, and Obtainium only updates in
   # silence what targets within three of the device's own.
-  # A row per model, a | in the pattern being the end of it. The Nova's and
-  # the Odin's are guesses at what they'll call themselves, until they're here.
-  'com.armsx2|*Pocket 6*||a13'
-  'com.armsx2|*Nova*||a13'
-  'com.armsx2|*Duo*||a15'
-  'com.armsx2|*Odin*||a15'
-  'com.armsx3|*Pocket 6*||a13'
-  'com.armsx3|*Nova*||a13'
-  'com.armsx3|*Duo*||a15'
-  'com.armsx3|*Odin*||a15'
+  'com.armsx2|*Pocket 6*,*Nova*,*Thor*||a13'
+  'com.armsx2|*Duo*,*Odin*||a15'
+  'com.armsx3|*Pocket 6*,*Nova*,*Thor*||a13'
+  'com.armsx3|*Duo*,*Odin*||a15'
   # ARMSX1, which got to the name first.
   'com.nanodata.armsx|*'
   'info.cemu.cemu|*'
@@ -208,23 +203,23 @@ local -a apps=(
   # Eden Duo, a fork that puts a per-game companion on the second screen, or
   # beside the game where there's only the one. Its gradle still claims
   # Eden's id; the APK doesn't.
-  'dev.igawa6.edenduo|*Duo*|igawa6/eden-duo'
-  'org.azahar_emu.azahar|*Duo*|||pre'
+  "dev.igawa6.edenduo|$dual|igawa6/eden-duo"
+  "org.azahar_emu.azahar|$dual|||pre"
   # Azahar RF, beside it: a fork under an id of its own, which has only ever
   # made prereleases.
-  'io.github.rfandango.azahar|*Duo*|rfandango/azahar-rf||pre'
+  "io.github.rfandango.azahar|$dual|rfandango/azahar-rf||pre"
   # WatermelonDS, whose id still says what it was forked from.
-  'me.magnum.melondualds|*Duo*|||pre'
-  'io.github.kyannon.gbads|*Duo*|kyannon/gba-ds'
-  'com.khumam.gbaduo|*Duo*|khumam/gba-duo'
-  'org.ppsspp.ppssppduo|*Duo*|mkaflowski/PPSSPP-Duo'
+  "me.magnum.melondualds|$dual|||pre"
+  "io.github.kyannon.gbads|$dual|kyannon/gba-ds"
+  "com.khumam.gbaduo|$dual|khumam/gba-duo"
+  "org.ppsspp.ppssppduo|$dual|mkaflowski/PPSSPP-Duo"
   # Dolphin Duo. Even its one release is a debug build, which is what the
   # suffix is, and why it sits beside Dolphin instead of on top of it. The
   # prereleases are a rolling build per branch, so not those.
-  'org.dolphinemu.dolphinemu.debug|*Duo*|CMApex/dolphin-duo'
+  "org.dolphinemu.dolphinemu.debug|$dual|CMApex/dolphin-duo"
   # DSnes: bsnes with a companion on the second screen, or just the companion
   # with RetroArch running the game. A universal APK beside the arm64 one.
-  'com.sebappz.dsnes|*Duo*|zhelon/DSnes|arm64-v8a'
+  "com.sebappz.dsnes|$dual|zhelon/DSnes|arm64-v8a"
   # Not an emulator either, by its own account: recompiles a Switch dump into
   # an app. The id is its upstream's (nxnative) with a suffix, not its own.
   'dev.nxnative.android.peanuts|*|igawa6/peanuts-native'
@@ -239,8 +234,12 @@ local -a apps=(
   # offered like anything else, when one is the newest thing there.
   'com.pokedaisy.app|*|https://gitlab.com/pokedaisy/pokedaisy'
   # Not an emulator: gives each of the Duo's panels its own white point, since
-  # no two of them left the factory agreeing on one.
+  # no two of them left the factory agreeing on one. The Duo's alone: the
+  # Thor has the next row for that.
   'com.duotune|*Duo*|NouraWhyNot/DuoTune||pre'
+  # JamesDSP for the Thor's speakers, and a saturation dial for its panels.
+  # The pattern is a guess at what it'll call itself, until it's here.
+  'com.androosio.thortune|*Thor*|androosio/thortune'
   # Caps each CPU cluster's frequency, and the GPU's, per profile. A utility
   # by the pack's reckoning, so listed but never offered.
   'com.kei.pulse|*'
@@ -771,7 +770,7 @@ for host in $hosts; do
   local -a mine=()
   for spec in $apps; do
     fields $spec
-    [[ $model == $~where ]] || continue
+    on $where || continue
     mine+=( $spec )
     resolve $spec || { failed=1; continue }
     (( $installs[(Ie)$pkg] )) || continue
@@ -792,10 +791,11 @@ for host in $hosts; do
   fi
 
   # Running is all there is to enabling it: replacing the stock assistant is
-  # its default, and it grants itself the rest through Retroid's root binder.
+  # its default, and it grants itself the rest through the firmware's root
+  # binder, Retroid's or AYN's.
   # It starts itself at boot, but not before its first launch. Only when it
   # isn't running at all, so one I've switched off in its settings stays off.
-  if [[ $model == *Duo* ]]; then
+  if on $dual; then
     hey.echo "Dual Screen Assistant"
     if installed $bdsa && [[ $(dev "dumpsys activity services $bdsa") != *ServiceRecord* ]]; then
       hey.echo -c green "  starts $bdsa"
@@ -819,7 +819,7 @@ for host in $hosts; do
   local -a sys=( ${(f)"$(dev "for n in system secure; do settings list \$n | sed \"s/^/\$n /\"; done")"} )
   local -a spared=( ${(s:,:)${${(M)sys:#system auto_clean_ignored_packages=*}#*=}} $obtainium $argosy )
   # Its helper would only raise it from the dead again, five minutes later.
-  [[ $model == *Duo* ]] && spared+=( $bdsa )
+  on $dual && spared+=( $bdsa )
   for space key value in \
       system percent_80_charge_limit 1 \
       system charging_limit_power_limit 1 \

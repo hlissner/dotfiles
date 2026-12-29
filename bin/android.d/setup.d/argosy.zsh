@@ -93,19 +93,18 @@ folders=(
 
 # where|folder...
 #
-# Which of them each handheld gets, three to a row. Where: a pattern for
-# ro.product.model, the first to match. No Peanuts folder on the Odin: what
-# Peanuts Native can run is a flag on a game, and a folder's rule can't ask.
+# Auto-populate Argosy's custom grid with the following smart folders based on
+# platforms. Frontends like Cocoon handle this more elegantly, but none of them
+# beat Argosy's integration with RomM.
 grids=(
   '*Pocket 6*|PC PSP PSVITA PS1 PS2 SWITCH OTHER'
   '*Nova*|PC PS1 PS2 PS3 SEGA GC DC XBOX OTHER'
-  '*Duo*|PC 3DS NDS GBA SNES GC PSP'
+  "$dual|PC 3DS NDS GBA SNES GC PSP"
   '*Odin*|PC PSP PSVITA PS1 PS2 PS3 SWITCH OTHER'
 )
 
 # The apps I'd leave it for. With two screens they go in the bar on the
 # second; with one, down the last column of the grid.
-dual='*Duo*'
 bar=( com.android.settings dev.imranr.obtainium com.limelight app.gamenative com.android.chrome )
 column=( com.limelight app.gamenative dev.imranr.obtainium )
 # Its "Fill" is as many square cells as three rows of them leave room for,
@@ -178,7 +177,7 @@ function grid {  # OWNER
   done
   for row in $grids; do
     IFS='|' read -r where list <<<$row
-    [[ $model == $~where ]] && break
+    on $where && break
     list=
   done
   sqlite || { hey.echo "  No sqlite3 on it to lay out its grid with; after the next sync"; return }
@@ -189,7 +188,7 @@ function grid {  # OWNER
     want+=( "$(tile FOLDER $name "$icon[$name]" "$slugs[$name]" $(( 2 + i % 3 )) $(( i / 3 )) 1 1)" )
     (( i++ ))
   done
-  if [[ $model != $~dual ]]; then
+  if ! on $dual; then
     # One that isn't installed would be a hole until it is. Next time, then.
     have=( ${${(f)"$(dev "pm list packages")"}#package:} )
     i=0
@@ -299,7 +298,7 @@ function setup {
   icons
   dev "cat $dir/settings.preferences_pb 2>/dev/null" >$stage/settings.pb
   # Only while it has none: which apps, and in what order, is mine after that.
-  [[ $model == $~dual && ! $(read-datastore secondary_home_apps <$stage/settings.pb) ]] \
+  on $dual && [[ ! $(read-datastore secondary_home_apps <$stage/settings.pb) ]] \
     && rows+=( "*|settings.preferences_pb|string|secondary_home_apps|${(j:,:)bar}" )
   configure $pkg $dir 600 datastore $rows
   # Its home is each account's own, and there's no folder for a platform it

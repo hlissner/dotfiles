@@ -9,14 +9,14 @@
 #   runs this too).
 #
 #   The JIT and threaded rendering on, the software renderer at native
-#   resolution, states loaded on launch and kept with the saves, saves kept
-#   with the ROMs, and both of a Duo's screens used. Signed in to RetroAchievements, if
-#   it wasn't, with hardcore mode off. Its ROM and BIOS folders
-#   are sets I've no way to write yet, so those are still mine to pick.
+#   resolution, states loaded on launch and kept with the saves, saves kept with
+#   the ROMs, and both screens used where there are two. Signed in to
+#   RetroAchievements, if it wasn't, with hardcore mode off. Its ROM and BIOS
+#   folders are sets I've no way to write yet, so those are still mine to pick.
 #
-#   Only the settings in the table below are mine; whatever else the app has
-#   in those files stays as it left it. Safe to re-run: what's already so is
-#   left alone, and the app is only stopped to be told something new.
+#   Only the settings in the table below are mine; whatever else the app has in
+#   those files stays as it left it. Safe to re-run: what's already so is left
+#   alone, and the app is only stopped to be told something new.
 #
 # ARGUMENTS:
 #   * HOST @hosts
@@ -36,7 +36,7 @@ settings=(
   '*|${pkg}_preferences.xml|string|fps_counter_position|hidden'
   '*|${pkg}_preferences.xml|string|github_update_channel|stable_and_prerelease'
   '*|${pkg}_preferences.xml|boolean|ra_hardcore_enabled|false'
-  '*Duo*|${pkg}_preferences.xml|string|external_display_mode|melon_dual_ds'
+  "$dual|\${pkg}_preferences.xml|string|external_display_mode|melon_dual_ds"
 )
 
 function setup {
