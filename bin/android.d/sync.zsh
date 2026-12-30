@@ -171,7 +171,6 @@ local -a apps=(
   # one on installing it. Under that from the start, there's no second entry
   # for the pack's to become.
   "$retroarch|*|487343354"
-  'com.github.stenzek.duckstation|*'
   # One build per Android release it targets, and Obtainium only updates in
   # silence what targets within three of the device's own.
   'com.armsx2|*Pocket 6*,*Nova*,*Thor*||a13'
