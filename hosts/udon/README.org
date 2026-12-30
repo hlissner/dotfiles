@@ -6,7 +6,7 @@ My daily NixOS driver, for work and play.
 
 * Specs
 | CASE | Fractal Design Define R4 ATX Tower Case Black Pearl |
-| CPU  | AMD Ryzen 9 3900X 12-core, 24-thread                |
+| CPU  | AMD Ryzen 9 5900XT 16-core, 32-thread               |
 | MOBO | GIGABYTE B550 AORUS Elite                           |
 | COOL | Cooler Master Hyper 212 Evo                         |
 | RAM  | G.SKILL Ripjaws V Series 64GB (2x 32GB)             |
@@ -72,6 +72,9 @@ mount /dev/disk/by-label/backup /mnt/media/backup
 #+end_src
 
 * History
+** December 30, 2026
+- Replaced CPU: Ryzen 9 3900X to 5900XT
+
 ** October 17, 2026
 Dropped Windows partition. With Proton and SteamVR running well enough on Linux
 (and I no longer play games with anti-cheat), happy to drop Windows altogether.
