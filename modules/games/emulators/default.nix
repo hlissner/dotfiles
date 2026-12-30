@@ -91,6 +91,8 @@ let cfg = config.modules.games.emulators;
       EDEN = self.packages.eden-nightly;
       LICHII = self.packages.lichii;
       AZAHAR = pkgs.azahar;
+      SHADPS4 = pkgs.shadps4;
+      XENIA = pkgs.xenia-canary;
     } // optionalAttrs (cfg.systems ? pico8) { "PICO-8" = pico8; }
       // optionalAttrs (cfg.systems ? xbox) { XEMU = xemu; }
       // optionalAttrs (cfg.systems ? psvita) { VITA3K = vita3k; };
@@ -184,7 +186,7 @@ in {
         ++ concatMap (s: [ s.path s.bios ]) (attrValues cfg.systems)
         ++ concatMap (n: map (d: "${d}/${n}") (with config.home; [ configDir dataDir cacheDir ])) [
           "PCSX2" "rpcs3" "dolphin-emu" "eden" "lichii" "azahar-emu"
-          "retroarch" "lexaloffle" "pico-8" "xemu" "Vita3K"
+          "retroarch" "lexaloffle" "pico-8" "xemu" "Vita3K" "shadPS4" "Xenia"
         ];
 
       # Each standalones has its own opinions on where BIOSes live. Only link

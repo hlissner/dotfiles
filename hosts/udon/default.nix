@@ -114,7 +114,8 @@ with builtins;
           systems = {
             arcade = {}; dos = {}; nes = {}; snes = {}; genesis = {}; gba = {};
             nds = {}; n64 = {}; saturn = {}; psx = {}; psp = {}; ps2 = {}; ps3 = {};
-            wii = {}; psvita = {}; switch = {}; switch2 = {}; xbox = {};
+            ps4 = {}; wii = {}; psvita = {}; switch = {}; switch2 = {}; xbox = {};
+            xbox360 = {};
             # Romm's slugs, not ES-DE's
             neogeo.path       = "${nas}/roms/neogeomvs";
             dreamcast.path    = "${nas}/roms/dc";

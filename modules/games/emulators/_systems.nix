@@ -86,6 +86,11 @@ in {
     extensions = ".chd .CHD .desktop .iso .ISO .ps3 .PS3 .ps3dir .PS3DIR";
     command = "%EMULATOR_RPCS3% --no-gui %ROM%";
   };
+  ps4 = {
+    fullname = "Sony PlayStation 4";
+    extensions = ".bin .BIN .ps4 .PS4";
+    command = "%EMULATOR_SHADPS4% %ROM%";
+  };
   gc = {
     fullname = "Nintendo GameCube";
     extensions = ".ciso .CISO .dff .DFF .dol .DOL .elf .ELF .gcm .GCM .gcz .GCZ .iso .ISO .json .JSON .m3u .M3U .rvz .RVZ .tgc .TGC .wad .WAD .wbfs .WBFS .wia .WIA .7z .7Z .zip .ZIP";
@@ -100,6 +105,12 @@ in {
     fullname = "Microsoft Xbox";
     extensions = ".iso .ISO .xiso .XISO";
     command = "%INJECT%=%BASENAME%.esprefix %EMULATOR_XEMU% -dvd_path %ROM%";
+  };
+  xbox360 = {
+    fullname = "Microsoft Xbox 360";
+    extensions = ". .iso .ISO .xex .XEX .zar .ZAR";
+    # ES-DE starts xenia in %EMUDIR% for a portable.txt install
+    command = "%EMULATOR_XENIA% %INJECT%=%BASENAME%.commands %ROM%";
   };
   psvita = {
     fullname = "Sony PlayStation Vita";
