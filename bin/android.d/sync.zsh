@@ -39,9 +39,9 @@
 #      /data/boot_start.sh, which its root daemon reruns on every boot -- so a
 #      reboot brings the sshd back by itself, no Settings detour (see SETUP).
 #
-#   3. Installs Obtainium and Argosy, each at its latest release, Argosy with
-#      Obtainium named as its installer, which is what lets Obtainium update
-#      it later without asking.
+#   3. Installs Obtainium, Argosy and SleepManager, each at its latest release,
+#      the latter two with Obtainium named as their installer, which is what
+#      lets Obtainium update them later without asking.
 #
 #      On a Duo or a Thor, Better Dual Screen Assistant too, the same way, and
 #      starts it if it isn't running. Started, it's enabled: it grants itself
@@ -83,7 +83,7 @@
 #      were any to grant: the script in SETUP's step 4 is to be run again.
 #
 #   GitHub allows 60 unauthenticated API requests an hour and a run spends one
-#   on the pack and one for each of the two it installs (five in all on a Duo or a Thor).
+#   on the pack and one for each of the three it installs (six in all on a Duo or a Thor).
 #   $GITHUB_TOKEN, if set, lifts that.
 #
 # SETUP:
@@ -111,12 +111,10 @@
 #
 #   5. From here: `hey .android sync HOST`.
 #
-#   Leaves a watcher behind that turns on airplane mode and the battery saver
-#   once all its screens have been off for five minutes (and little-to-no Wi-Fi
-#   traffic). Turns both back off when one turns on. An ssh session
-#   keeps the thing awake (and the watcher off) by itself, for as long as it
-#   lasts and 90 seconds after; use `hey .android wakelock --on HOST` to keep
-#   it awake with nobody logged in.
+#   An ssh session keeps the thing awake by itself, for as long as it lasts and
+#   90 seconds after; use `hey .android wakelock --on HOST` to keep it awake
+#   with nobody logged in. What it switches off once it does sleep is
+#   SleepManager's to decide.
 #
 # OPTIONS:
 #   --clear
@@ -134,6 +132,7 @@ obtainium=dev.imranr.obtainium
 retroarch=com.retroarch.aarch64
 argosy=com.nendo.argosy
 bdsa=com.stormpanda.betterdualscreenassistant
+sleepmanager=com.med.sleepmanager
 
 source ${0:A:h}/_lib.zsh
 
@@ -155,7 +154,7 @@ source ${0:A:h}/_lib.zsh
 #   ahead of its releases, and for a project that has yet to make one.
 #
 # The same package twice is fine so long as no model matches both.
-local -a installs=( $obtainium $argosy $bdsa )
+local -a installs=( $obtainium $argosy $bdsa $sleepmanager )
 local -a apps=(
   # First, or there'd be no installer to name for the rest.
   "$obtainium|*|ImranR98/Obtainium|arm64-v8a-release"
@@ -243,6 +242,9 @@ local -a apps=(
   # Caps each CPU cluster's frequency, and the GPU's, per profile. A utility
   # by the pack's reckoning, so listed but never offered.
   'com.kei.pulse|*'
+  # Radios and the battery saver while it sleeps, which a watcher of mine used
+  # to see to. One of $installs. Its Helper rides along in every release.
+  "$sleepmanager|*||^SleepManager-[0-9]"
   # udon's Sunshine on the other end. The root build wants a su I don't have.
   'com.limelight|*||nonRoot'
   # Artemis, Moonlight's fork, on trial beside it. Half of what it adds wants
@@ -440,68 +442,19 @@ chmod 600 $D/authorized_keys $D/sshd_config $D/awake.sh
 # Settings > Advanced). Its switch remembers being on, the panel doesn't, so
 # every boot comes up with it off again -- same node its switch writes.
 echo 0x1 >$oled 2>/dev/null || echo "no $oled; not an OLED?"
-# Both by name, not a pidfile: /data outlives a reboot, and after one that
-# pid is somebody else's. As root I'd be killing who knows what.
-cp $S/airplane.sh $D/airplane.sh || exit 1
+# The watcher I used to leave here, which SleepManager has put out of work,
+# and whatever it had switched on when it went.
 pkill -f $D/airplane.sh
-setsid sh $D/airplane.sh </dev/null >/dev/null 2>&1 &
+[ -f $D/airplane.mine ] && cmd connectivity airplane-mode disable
+[ -f $D/saver.mine ] && cmd power set-mode 0
+rm -f $D/airplane.sh $D/airplane.mine $D/saver.mine $S/airplane.sh
 export LD_LIBRARY_PATH=$U/lib
 [ -f $D/host_key ] || $U/bin/ssh-keygen -q -t ed25519 -N '' -f $D/host_key || exit 1
-# The listener only: whoever's logged in is an sshd-session, and stays.
+# By name, not a pidfile: /data outlives a reboot, and after one that pid is
+# somebody else's. As root I'd be killing who knows what. The listener only:
+# whoever's logged in is an sshd-session, and stays.
 pkill -f "$U/bin/sshd -f $D/sshd_config"
 $U/bin/sshd -f $D/sshd_config -E $D/sshd.log && echo "root sshd is up on port $port"
-EOF
-  cat >$stage/hey/airplane.sh <<'EOF'
-#!/system/bin/sh
-# Installed by `hey .android sync`: airplane mode and the battery saver while
-# the screen is off.
-PATH=/system/bin
-mine=/data/local/hey/airplane.mine
-saver=/data/local/hey/saver.mine
-since= bytes= slept=
-# Nothing but builtins while the screen(s) are on, and frozen with everything
-# else while the thing is suspended, so it costs nothing to leave running.
-while sleep 5; do
-  off=
-  for f in /sys/class/backlight/*/bl_power; do
-    read p 2>/dev/null <$f && [ "$off" != 0 ] && off=$p
-  done
-  # No such node is no way to tell on from off, and a screen I take for off
-  # forever is airplane mode forever, sshd and all. So no watcher at all.
-  [ -n "$off" ] || exit
-  if [ "$off" = 0 ]; then
-    since= slept=
-    # Only what I turned on: either one set by hand is none of my business.
-    # The markers outlive me, so my successor cleans up after a reboot.
-    [ -f $mine ] && cmd connectivity airplane-mode disable && rm -f $mine
-    [ -f $saver ] && cmd power set-mode 0 && rm -f $saver
-    continue
-  fi
-  [ -n "$slept" ] && continue
-  # `hey .android wakelock`'s lock, or an ssh session's own: I'm in here with
-  # the screen off, and typing doesn't add up to a megabyte.
-  read locks </sys/power/wake_lock
-  case " $locks " in *" hey-wakelock "*|*" hey-ssh "*) since=; continue ;; esac
-  # Not a count of naps: those stop with the clock they're counted on. This
-  # one keeps time through suspend.
-  read now _ </proc/uptime; now=${now%.*}
-  read rx </sys/class/net/wlan0/statistics/rx_bytes
-  read tx </sys/class/net/wlan0/statistics/tx_bytes
-  [ -n "$since" ] || { since=$now bytes=$((rx + tx)); continue; }
-  [ $((now - since)) -ge 300 ] || continue
-  # An idle association is good for a few hundred K in that time. A megabyte
-  # is something I'd rather it finished.
-  if [ $((rx + tx - bytes)) -lt 1048576 ]; then
-    # Once a nap, whatever comes of it. Each on its own: one I find already
-    # on gets no marker, and so stays on when the screen does.
-    slept=1
-    [ "$(settings get global airplane_mode_on)" = 0 ] && cmd connectivity airplane-mode enable && touch $mine
-    # Refused on the charger, where the marker has nothing to undo.
-    [ "$(settings get global low_power)" = 1 ] || { cmd power set-mode 1 && touch $saver; }
-  else
-    since=$now bytes=$((rx + tx))
-  fi
-done
 EOF
 }
 
@@ -817,7 +770,7 @@ for host in $hosts; do
   # spares stay spared.
   hey.echo "Settings"
   local -a sys=( ${(f)"$(dev "for n in system secure; do settings list \$n | sed \"s/^/\$n /\"; done")"} )
-  local -a spared=( ${(s:,:)${${(M)sys:#system auto_clean_ignored_packages=*}#*=}} $obtainium $argosy )
+  local -a spared=( ${(s:,:)${${(M)sys:#system auto_clean_ignored_packages=*}#*=}} $obtainium $argosy $sleepmanager )
   # Its helper would only raise it from the dead again, five minutes later.
   on $dual && spared+=( $bdsa )
   for space key value in \

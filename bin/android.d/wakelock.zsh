@@ -11,9 +11,6 @@
 #   I tell it to, but the device behind it stays up, and so does whatever I'm
 #   doing to it over ssh. --off lets go of the lock.
 #
-#   `hey .android sync`'s watcher looks for the lock too, and leaves airplane
-#   mode alone for as long as it's held.
-#
 #   Nothing is configured on HOST, so there's nothing to put back: a reboot
 #   is as good as an --off. Safe to repeat either way.
 #
@@ -24,7 +21,7 @@
 # ARGUMENTS:
 #   * HOST @hosts
 
-lock=hey-wakelock  # sync.zsh's napper knows it by name
+lock=hey-wakelock
 
 zparseopts -D -F -- -on=yes -off=no || exit 1
 (( $#yes + $#no == 1 )) || hey.abort "Expected one of --on or --off"
