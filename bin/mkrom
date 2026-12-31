@@ -37,6 +37,7 @@
 #     arcade    -- zip, as is
 #     dc        -- chd
 #     gba       -- zip
+#     gbc       -- zip
 #     genesis   -- zip
 #     n64       -- zip
 #     nds       -- zip
@@ -74,7 +75,7 @@ case $platform in
   switch)                     to=nsz ;;
   switch-2)                   to=nup ;;
   pico|pico-8)                to=p8.png ;;
-  psvita|gba|genesis|n64|nds|nes|snes|arcade|neogeomvs) to=zip ;;
+  psvita|gba|gbc|genesis|n64|nds|nes|snes|arcade|neogeomvs) to=zip ;;
   *) hey.abort "Not a platform I keep roms for: $platform (see hey help .mkrom)" ;;
 esac
 # What to fish out of an archive that none of the to-* scripts will open
