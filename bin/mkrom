@@ -21,6 +21,10 @@
 #   saves less than --min-savings is thrown away again and the nsp kept. An xci
 #   in that position comes back as an nsp, the library having no use for xcis.
 #
+#   The zip platforms (bar the Vita) go a FILE to a core, deflate having no use
+#   for more than one. The rest take turns, their tools filling the machine by
+#   themselves.
+#
 # OPTIONS:
 #   -o DIR @files
 #     Write to DIR instead of beside each FILE.
@@ -167,7 +171,7 @@ convert() {  # ROM
         [[ ! ${HEYDRYRUN-} ]] || return 0
         partial=$dest
         # By absolute path, or 7zz stores the directories it was given, too.
-        7zz a -tzip -mx=9 -bso0 -bsp2 -- "$dest" "${src:a}" || exit
+        7zz a -tzip -mx=9 -bso0 -bsp${${MKROM_FANNED:+0}:-2} -- "$dest" "${src:a}" || exit
         partial= ;;
     esac
   } always {
@@ -241,6 +245,17 @@ from-archive() {  # ARCHIVE KIND
 for f in "$@"; do
   [[ -f $f ]] || hey.abort "Not a file: $f"
 done
+
+# Deflate is one core to a file however it's asked, and next to no memory, so
+# the zips go a FILE to a core: one of me apiece, each keeping its progress to
+# itself. Not when two would land on the same name, which only taking turns
+# sorts out.
+local -aU dests=( "${@:r}" )
+[[ ! $outdir ]] || dests=( "${@:t:r}" )
+if [[ $to == zip && $platform != psvita && ! ${HEYDRYRUN-} ]] && (( $# > 1 && $#dests == $# )); then
+  print -rN -- "$@" | MKROM_FANNED=1 exec xargs -0 -n 1 -P $(nproc) ${0:a} $outdir $platform
+fi
+
 for f in "$@"; do
   destdir=${outdir[2]:-${f:h}}
   case $(hey.rom.magic "$f") in

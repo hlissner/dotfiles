@@ -44,8 +44,11 @@ import signal
 import struct
 import sys
 import tempfile
+import threading
 import zipfile
+from collections import deque
 from compression.zstd import ZstdCompressor, ZstdFile
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -176,12 +179,30 @@ def compress(src, out, hdr):
         meta += struct.pack('<BBH', 1, len(name), len(data)) + name.encode() + data
     meta += bytes(4 + -(len(meta) + 4) % 0x10)
 
-    z = ZstdCompressor(level=3)
-    frames = []
-    with open(src, 'rb') as i, open(out, 'wb') as f:
+    # The frames owe each other nothing, so every core gets some (zstd lets go
+    # of the GIL) and they're written out in the order they were read. No more
+    # than a few per core are ever in flight, or a slow disk would have the
+    # whole rom queue up in RAM.
+    jobs = os.process_cpu_count() or 1
+    mine = threading.local()
+
+    def frame(chunk):
+        if not hasattr(mine, 'z'):
+            mine.z = ZstdCompressor(level=3)
+        return mine.z.compress(chunk, ZstdCompressor.FLUSH_FRAME), len(chunk)
+
+    frames, queued = [], deque()
+    with ThreadPoolExecutor(jobs) as pool, open(src, 'rb') as i, open(out, 'wb') as f:
+        def drain(keep):
+            while len(queued) > keep:
+                data, size = queued.popleft().result()
+                frames.append((f.write(data), size))
+
         f.seek(0x20 + len(meta))
         while chunk := i.read(FRAME):
-            frames.append((f.write(z.compress(chunk, ZstdCompressor.FLUSH_FRAME)), len(chunk)))
+            queued.append(pool.submit(frame, chunk))
+            drain(jobs * 4)
+        drain(0)
         seek = b''.join(struct.pack('<II', *fr) for fr in frames)
         seek += struct.pack('<IBI', len(frames), 0, 0x8F92EAB1)
         f.write(struct.pack('<II', 0x184D2A5E, len(seek)) + seek)
