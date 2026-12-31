@@ -1,4 +1,4 @@
-# modules/browser/librewolf.nix --- https://librewolf.net/
+# modules/apps/browsers/librewolf --- https://librewolf.net/
 #
 # Oh Librewolf, gateway to the interwebs, devourer of ram. Give onto me your
 # infinite knowledge and shelter me from ads, but bless my $HOME with

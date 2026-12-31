@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Open in Alt Profile",
+  "version": "1.0",
+  "description": "Right-click a link to open it in the alt Librewolf profile.",
+  "browser_specific_settings": {
+    "gecko": { "id": "open-in-alt@hey" }
+  },
+  "permissions": ["menus", "nativeMessaging"],
+  "background": { "scripts": ["background.js"] }
+}
