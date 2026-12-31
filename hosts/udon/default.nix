@@ -40,7 +40,7 @@ with builtins;
             primary = true; }
           { output = "DP-2";
             position = { x = 0; y = 2191; }; }
-          { output = "DP-3";
+          { output = "DP-1";
             position = { x = 4480; y = 2191; }; }
           # For later, when I switch on the tv
           { output = "HDMI-A-1";
