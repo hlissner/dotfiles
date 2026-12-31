@@ -92,6 +92,10 @@
 (deftest hey.do
   (test (zsh $<_ hey.do echo 10) "10")
 
+  # -! keeps its own options, and COMMAND's words survive --run's re-parse.
+  (test (zsh $<_ eval `cached-nix-shell() print -r -- $*; hey.do -! --keep FOO -p bar echo 'a b'`)
+        `--keep FOO -p bar --run echo a\ b`)
+
   # A dry run says what it would do on stderr and does nothing on stdout.
   (hey/with-envvars ["HEYDRYRUN" "1"]
     (def err @"")

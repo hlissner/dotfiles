@@ -39,7 +39,7 @@ case $1 in
   -!)
     shift
     local -a pkgs keep
-    zparseopts -D -- p+:=pkgs keep+:=keep
+    zparseopts -D -- p+:=pkgs -keep+:=keep
     (( $#pkgs == 0 )) && pkgs=( -p "$1" )
     # --run takes one string that the shell re-parses, so each argument has to
     # survive a round trip through quoting.
