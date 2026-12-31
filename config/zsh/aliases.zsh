@@ -32,6 +32,34 @@ function notify {
   return $ret
 }; compdef _precommand notify
 
+# x ARCHIVE... -- extract compressed files with the appropriate tool, with
+# maximum parallelization.
+function x {
+  local f ret=0; local -a cmd
+  local -x NIXPKGS_ALLOW_UNFREE=1  # unrar
+  for f; do
+    # Only xz and zstd have to be told to use every core; the rest assume it.
+    case ${f:l} in
+      *.tar)                  cmd=(-p gnutar           tar -xf) ;;
+      *.tar.gz|*.tgz)         cmd=(-p gnutar -p pigz   tar -I pigz -xf) ;;
+      *.tar.bz2|*.tbz|*.tbz2) cmd=(-p gnutar -p lbzip2 tar -I lbzip2 -xf) ;;
+      *.tar.xz|*.txz)         cmd=(-p gnutar -p xz     tar -I 'xz -T0' -xf) ;;
+      *.tar.zst|*.tzst)       cmd=(-p gnutar -p zstd   tar -I 'zstd -T0' -xf) ;;
+      *.gz)                   cmd=(pigz -dk) ;;
+      *.bz2)                  cmd=(lbzip2 -dk) ;;
+      *.xz)                   cmd=(xz -dkT0) ;;
+      *.zst)                  cmd=(zstd -dT0) ;;
+      *.zip)                  cmd=(unzip) ;;
+      *.7z|*.7z.001)          cmd=(-p _7zz 7zz x) ;;
+      *.rar)                  cmd=(--keep NIXPKGS_ALLOW_UNFREE -p unrar unrar x) ;;
+      *)                      cmd=(unar) ;;
+    esac
+    # :a, or a file named -rf.zip gets to pick its own flags.
+    hey.do -! $cmd $f:a || ret=$?
+  done
+  return $ret
+}
+
 function zman { PAGER="less -g -I -s '+/^       "$1"'" man zshall; }
 
 
