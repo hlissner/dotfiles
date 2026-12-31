@@ -31,7 +31,7 @@ in {
       wantedBy = [ "multi-user.target" ];
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
-      path = [ config.services.flatpak.package ];
+      path = [ config.services.flatpak.package pkgs.getent ];
       serviceConfig = {
         Restart = "on-failure";
         RestartSec = 15;
@@ -41,6 +41,13 @@ in {
       script = ''
         system="$(readlink /run/current-system)"
         [ "$(cat ${state}/system 2>/dev/null)" = "$system" ] && exit 0
+        # network-online.target is a lie (see networking.nix) and a switch that
+        # bounces iwd or resolved starts mid-blackout. Failure here fails a `hey
+        # sync`, so wait until DNS is back.
+        for _ in $(seq 30); do
+          getent hosts flathub.org >/dev/null && break
+          sleep 2
+        done
         flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
       '' + optionalString (cfg.ensure != []) ''
         flatpak install -y --noninteractive --or-update flathub ${escapeShellArgs cfg.ensure}
