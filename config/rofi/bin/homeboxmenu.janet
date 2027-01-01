@@ -25,7 +25,7 @@
 (import hey/vars)
 (import spork/sh :as fs)
 
-(def- *host* "inventory.home.lissner.net")
+(def- *host* "homebox.home.lissner.net")
 (def- *url* (string "https://" *host*))
 (def- *theme* "homeboxmenu.rasi")
 (def- *item-icon* "package-x-generic")
